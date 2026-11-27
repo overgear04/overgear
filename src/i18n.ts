@@ -28,11 +28,20 @@ const resources = {
   },
 };
 
+const getInitialLanguage = () => {
+  try {
+    const saved = localStorage.getItem('overgear-language');
+    return saved === 'es' || saved === 'fr' ? saved : 'it';
+  } catch {
+    return 'it';
+  }
+};
+
 i18n
   .use(initReactI18next)
   .init({
     resources,
-    lng: 'it',
+    lng: getInitialLanguage(),
     fallbackLng: 'it',
     interpolation: {
       escapeValue: false,

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { Session } from '@supabase/supabase-js';
 import Auth from './Auth';
 import { supabase } from './lib/supabaseClient';
@@ -639,6 +640,7 @@ function Dashboard({
   initialUsername: string;
   initialPersona: unknown;
 }) {
+  const { i18n, t } = useTranslation();
   const [activePage, setActivePage] = useState('Panoramica');
   const [username, setUsername] = useState(initialUsername);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -1428,6 +1430,28 @@ function Dashboard({
           </div>
 
           <div className="topbar-actions">
+          <label className="language-control">
+            <span>{t('language')}</span>
+            <select
+              className="language-select"
+              aria-label="Seleziona lingua"
+              value={i18n.resolvedLanguage?.split('-')[0] ?? 'it'}
+              onChange={(event) => {
+                const language = event.target.value;
+                void i18n.changeLanguage(language);
+                try {
+                  localStorage.setItem('overgear-language', language);
+                } catch (error) {
+                  console.warn('Impossibile salvare la lingua:', error);
+                }
+              }}
+            >
+              <option value="it">🇮🇹 {t('italian')}</option>
+              <option value="es">🇪🇸 {t('spanish')}</option>
+              <option value="fr">🇫🇷 {t('french')}</option>
+            </select>
+          </label>
+
             <div className="account-chip">
               <div className="account-avatar">
                 <img

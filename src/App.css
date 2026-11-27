@@ -3429,3 +3429,52 @@ button:disabled {
   display: block;
   object-fit: cover;
 }
+
+
+/* LANGUAGE SELECTOR */
+
+.language-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+  color: #A4FF4A;
+}
+
+.language-control > span {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.language-select {
+  background: #111719;
+  color: #F2F5EF;
+  border: 1px solid rgba(164, 255, 74, 0.4);
+  border-radius: 7px;
+  padding: 9px 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.language-select:focus-visible {
+  outline: 2px solid #A4FF4A;
+  outline-offset: 3px;
+}
+
+.language-select option {
+  background: #111719;
+  color: #F2F5EF;
+}
+
+@media (max-width: 700px) {
+  .language-control > span {
+    display: none;
+  }
+
+  .language-select {
+    padding: 8px 6px;
+  }
+}
