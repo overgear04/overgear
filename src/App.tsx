@@ -231,6 +231,87 @@ function getRankInfo(count: number): RankInfo {
   };
 }
 
+
+type VolumeRankStage = {
+  key: string;
+  material: string;
+  tier: number;
+  minimum: number;
+};
+
+const volumeRankStages: VolumeRankStage[] = [
+  { key: 'wood-1', material: 'Legno', tier: 1, minimum: 1000 },
+  { key: 'wood-2', material: 'Legno', tier: 2, minimum: 3000 },
+  { key: 'wood-3', material: 'Legno', tier: 3, minimum: 5000 },
+
+  { key: 'bronze-1', material: 'Bronzo', tier: 1, minimum: 10000 },
+  { key: 'bronze-2', material: 'Bronzo', tier: 2, minimum: 15000 },
+  { key: 'bronze-3', material: 'Bronzo', tier: 3, minimum: 20000 },
+
+  { key: 'silver-1', material: 'Argento', tier: 1, minimum: 30000 },
+  { key: 'silver-2', material: 'Argento', tier: 2, minimum: 40000 },
+  { key: 'silver-3', material: 'Argento', tier: 3, minimum: 50000 },
+
+  { key: 'gold-1', material: 'Oro', tier: 1, minimum: 65000 },
+  { key: 'gold-2', material: 'Oro', tier: 2, minimum: 80000 },
+  { key: 'gold-3', material: 'Oro', tier: 3, minimum: 100000 },
+
+  { key: 'platinum-1', material: 'Platino', tier: 1, minimum: 125000 },
+  { key: 'platinum-2', material: 'Platino', tier: 2, minimum: 150000 },
+  { key: 'platinum-3', material: 'Platino', tier: 3, minimum: 175000 },
+
+  { key: 'diamond-1', material: 'Diamante', tier: 1, minimum: 200000 },
+  { key: 'diamond-2', material: 'Diamante', tier: 2, minimum: 225000 },
+  { key: 'diamond-3', material: 'Diamante', tier: 3, minimum: 250000 },
+
+  { key: 'mithril-1', material: 'Mithril', tier: 1, minimum: 300000 },
+  { key: 'mithril-2', material: 'Mithril', tier: 2, minimum: 400000 },
+  { key: 'mithril-3', material: 'Mithril', tier: 3, minimum: 500000 },
+];
+
+function getVolumeRankInfo(volume: number) {
+  const safeVolume = Math.max(0, Number.isFinite(volume) ? volume : 0);
+
+  let index = -1;
+
+  for (let i = 0; i < volumeRankStages.length; i++) {
+    if (safeVolume >= volumeRankStages[i].minimum) {
+      index = i;
+    }
+  }
+
+  const current = index >= 0 ? volumeRankStages[index] : null;
+  const next = volumeRankStages[index + 1];
+
+  const currentMinimum = current?.minimum ?? 0;
+
+  const progress = next
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          ((safeVolume - currentMinimum) /
+            (next.minimum - currentMinimum)) * 100,
+        ),
+      )
+    : 100;
+
+  return {
+    key: current?.key ?? 'unranked',
+    material: current?.material ?? 'Nessun rango',
+    tier: current?.tier ?? 0,
+    name: current
+      ? `${current.material} ${current.tier}`
+      : 'Primo traguardo',
+    minimum: currentMinimum,
+    nextName: next ? `${next.material} ${next.tier}` : null,
+    nextGoal: next?.minimum ?? null,
+    remaining: next ? Math.max(0, next.minimum - safeVolume) : 0,
+    progress,
+    volume: safeVolume,
+  };
+}
+
 function createId() {
   return crypto.randomUUID();
 }
@@ -640,6 +721,7 @@ function Dashboard({
 }) {
   const [activePage, setActivePage] = useState('Panoramica');
   const [username, setUsername] = useState(initialUsername);
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
   const [profileLoading, setProfileLoading] = useState(true);
 
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -1380,7 +1462,12 @@ function Dashboard({
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">O</div>
+          <div className="brand-mark brand-avatar-mark">
+            <img
+              src={`/avatars/${currentAvatar.id}.webp`}
+              alt={`Avatar ${currentAvatar.name}`}
+            />
+          </div>
           <div>
             <div className="brand-name">OVERGEAR</div>
             <div className="brand-subtitle">TRAINING SYSTEM</div>
