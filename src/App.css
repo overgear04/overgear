@@ -4279,3 +4279,201 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================
+   OVERGEAR MOBILE RESPONSIVE FIX
+========================================== */
+
+.app-shell,
+.sidebar,
+.main-content {
+  min-width: 0;
+}
+
+.app-shell {
+  width: 100%;
+}
+
+.main-content {
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .app-shell {
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    overflow-x: clip;
+  }
+
+  .sidebar {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .navigation {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .nav-item {
+    white-space: nowrap;
+  }
+
+  .main-content {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  /* Header disposto su più righe */
+
+  .topbar {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 10px;
+  }
+
+  .breadcrumb {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .topbar-actions {
+    display: flex;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .language-control {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .language-select {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .account-chip {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 145px;
+  }
+
+  .account-info {
+    min-width: 0;
+  }
+
+  .account-info-line {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .status {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .signout-button {
+    flex: 0 0 auto;
+  }
+
+  /* Contenitori principali */
+
+  .dashboard,
+  .workout-page {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .page-heading,
+  .page-heading > div {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .page-heading h1 {
+    max-width: 100%;
+    font-size: clamp(42px, 12vw, 53px);
+    overflow-wrap: anywhere;
+  }
+
+  .stats-grid,
+  .exercise-library-layout {
+    min-width: 0;
+  }
+
+  .stats-grid > *,
+  .exercise-library-layout > *,
+  .workout-form,
+  .workout-history,
+  .draft-exercise,
+  .workout-history-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .form-section-heading,
+  .history-heading,
+  .draft-exercise-header,
+  .history-card-top {
+    flex-wrap: wrap;
+  }
+
+  .history-exercises > div,
+  .history-exercise-heading > span {
+    overflow-wrap: anywhere;
+  }
+
+  .exercise-detail-panel,
+  .exercise-results-panel {
+    min-width: 0;
+  }
+
+  .exercise-anatomy svg {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 380px) {
+  .topbar {
+    padding: 8px;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+  }
+
+  .account-chip {
+    flex-basis: 125px;
+  }
+
+  .account-info strong {
+    max-width: 65px;
+  }
+
+  .dashboard,
+  .workout-page {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .page-heading h1 {
+    font-size: clamp(38px, 13vw, 48px);
+  }
+}

@@ -842,3 +842,29 @@ code {
     font-size: 10px;
   }
 }
+
+
+/* OVERGEAR MOBILE WIDTH FIX */
+
+html,
+body {
+  width: 100%;
+  min-width: 0;
+}
+
+body {
+  margin: 0;
+  overflow-x: clip;
+}
+
+#root {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  box-sizing: border-box;
+}
