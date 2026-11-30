@@ -1,5 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import i18n from './i18n';
+import ExerciseMuscleMap from './components/ExerciseMuscleMap';
+import {
+  EXERCISE_CATALOG,
+  EXERCISE_GROUPS,
+  EXERCISE_GUIDES,
+  type ExerciseGroup,
+} from './data/exercises';
 import type { Session } from '@supabase/supabase-js';
 import Auth from './Auth';
 import { supabase } from './lib/supabaseClient';
@@ -80,9 +88,37 @@ type BadgeInfo = {
 
 type LeaderboardEntry = {
   username: string;
+  totalVolume: number;
   sessions: number;
   isYou: boolean;
 };
+
+const leagueStages = [
+  { id: 'wood-i', title: 'Legno I', short: 'L I', minimum: 0, theme: 'wood' },
+  { id: 'wood-ii', title: 'Legno II', short: 'L II', minimum: 5000, theme: 'wood' },
+  { id: 'wood-iii', title: 'Legno III', short: 'L III', minimum: 15000, theme: 'wood' },
+  { id: 'stone-i', title: 'Pietra I', short: 'P I', minimum: 30000, theme: 'stone' },
+  { id: 'stone-ii', title: 'Pietra II', short: 'P II', minimum: 50000, theme: 'stone' },
+  { id: 'stone-iii', title: 'Pietra III', short: 'P III', minimum: 80000, theme: 'stone' },
+  { id: 'iron-i', title: 'Ferro I', short: 'F I', minimum: 120000, theme: 'iron' },
+  { id: 'iron-ii', title: 'Ferro II', short: 'F II', minimum: 170000, theme: 'iron' },
+  { id: 'iron-iii', title: 'Ferro III', short: 'F III', minimum: 230000, theme: 'iron' },
+  { id: 'bronze-i', title: 'Bronzo I', short: 'B I', minimum: 300000, theme: 'bronze' },
+  { id: 'bronze-ii', title: 'Bronzo II', short: 'B II', minimum: 400000, theme: 'bronze' },
+  { id: 'bronze-iii', title: 'Bronzo III', short: 'B III', minimum: 525000, theme: 'bronze' },
+  { id: 'silver-i', title: 'Argento I', short: 'A I', minimum: 675000, theme: 'silver' },
+  { id: 'silver-ii', title: 'Argento II', short: 'A II', minimum: 850000, theme: 'silver' },
+  { id: 'silver-iii', title: 'Argento III', short: 'A III', minimum: 1050000, theme: 'silver' },
+  { id: 'gold-i', title: 'Oro I', short: 'O I', minimum: 1300000, theme: 'gold' },
+  { id: 'gold-ii', title: 'Oro II', short: 'O II', minimum: 1600000, theme: 'gold' },
+  { id: 'gold-iii', title: 'Oro III', short: 'O III', minimum: 1950000, theme: 'gold' },
+  { id: 'platinum-i', title: 'Platino I', short: 'P I', minimum: 2350000, theme: 'platinum' },
+  { id: 'platinum-ii', title: 'Platino II', short: 'P II', minimum: 2800000, theme: 'platinum' },
+  { id: 'platinum-iii', title: 'Platino III', short: 'P III', minimum: 3300000, theme: 'platinum' },
+  { id: 'diamond-i', title: 'Diamante I', short: 'D I', minimum: 3900000, theme: 'diamond' },
+  { id: 'diamond-ii', title: 'Diamante II', short: 'D II', minimum: 4600000, theme: 'diamond' },
+  { id: 'diamond-iii', title: 'Diamante III', short: 'D III', minimum: 5400000, theme: 'diamond' },
+] as const;
 
 const STORAGE_KEY = 'overgear-workouts-v1';
 
@@ -233,6 +269,35 @@ function getRankInfo(count: number): RankInfo {
 }
 
 
+function getLeagueInfo(totalVolume: number) {
+  const volume = Number.isFinite(totalVolume) ? Math.max(0, totalVolume) : 0;
+  let index = 0;
+
+  for (let i = 0; i < leagueStages.length; i++) {
+    if (volume >= leagueStages[i].minimum) index = i;
+  }
+
+  const current = leagueStages[index];
+  const next = leagueStages[index + 1];
+  const progress = next
+    ? Math.min(
+        100,
+        Math.max(
+          0,
+          ((volume - current.minimum) / (next.minimum - current.minimum)) * 100,
+        ),
+      )
+    : 100;
+
+  return {
+    ...current,
+    nextGoal: next?.minimum ?? null,
+    nextTitle: next?.title ?? null,
+    remaining: next ? Math.max(0, next.minimum - volume) : 0,
+    progress,
+  };
+}
+
 function createId() {
   return crypto.randomUUID();
 }
@@ -281,16 +346,19 @@ function getStreakInfo(workouts: Workout[]) {
     }
   }
 
-  let message = 'Registra il tuo primo allenamento per iniziare.';
+  let message = i18n.t('Registra il tuo primo allenamento per iniziare.');
 
   if (current === 1) {
-    message = 'Primo giorno: la tua serie è iniziata.';
+    message = i18n.t('Primo giorno: la tua serie è iniziata.');
   } else if (current >= 7) {
-    message = 'Una settimana di costanza. Continua a costruire il tuo percorso.';
+    message = i18n.t('Una settimana di costanza. Continua a costruire il tuo percorso.');
   } else if (current > 1) {
-    message = `${current} giorni consecutivi. Te ne mancano ${7 - current} per raggiungere una settimana.`;
+    message = i18n.t('{{current}} giorni consecutivi. Te ne mancano {{remaining}} per raggiungere una settimana.', {
+      current,
+      remaining: 7 - current,
+    });
   } else if (dates.length > 0) {
-    message = 'La serie si è interrotta. Puoi ripartire oggi.';
+    message = i18n.t('La serie si è interrotta. Puoi ripartire oggi.');
   }
 
   return { current, best, message };
@@ -338,7 +406,12 @@ function toDbWorkout(workout: Workout, userId: string) {
 }
 
 function formatDate(date: string) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString('it-IT', {
+  const locale = i18n.resolvedLanguage?.startsWith('es')
+    ? 'es-ES'
+    : i18n.resolvedLanguage?.startsWith('fr')
+      ? 'fr-FR'
+      : 'it-IT';
+  return new Date(`${date}T12:00:00`).toLocaleDateString(locale, {
     day: '2-digit',
     month: 'long',
     year: 'numeric',
@@ -346,7 +419,12 @@ function formatDate(date: string) {
 }
 
 function formatNumber(value: number) {
-  return new Intl.NumberFormat('it-IT', {
+  const locale = i18n.resolvedLanguage?.startsWith('es')
+    ? 'es-ES'
+    : i18n.resolvedLanguage?.startsWith('fr')
+      ? 'fr-FR'
+      : 'it-IT';
+  return new Intl.NumberFormat(locale, {
     maximumFractionDigits: 1,
   }).format(value);
 }
@@ -365,12 +443,14 @@ function workoutVolume(workout: Workout) {
 }
 
 function RankEmblem({ rank }: { rank: RankKey }) {
+  const { t } = useTranslation();
+  const rankName = rankStages.find((stage) => stage.key === rank)?.name ?? rank;
   return (
     <svg
       className="rank-emblem"
       viewBox="0 0 100 100"
       role="img"
-      aria-label={`Emblema ${rank}`}
+      aria-label={t('Emblema {{rank}}', { rank: t(rankName) })}
     >
       <circle
         cx="50"
@@ -564,7 +644,60 @@ function RankEmblem({ rank }: { rank: RankKey }) {
   );
 }
 
+function LeagueEmblem({
+  theme,
+  short,
+  size = 25,
+}: {
+  theme: string;
+  short: string;
+  size?: number;
+}) {
+  const { t } = useTranslation();
+  const palette: Record<string, string> = {
+    wood: '#bd8c5c',
+    stone: '#aab4b4',
+    iron: '#84949b',
+    bronze: '#c08055',
+    silver: '#c4d0d1',
+    gold: '#e3be5b',
+    platinum: '#8bd6d1',
+    diamond: '#a4d5ff',
+  };
+  const color = palette[theme] ?? '#a4ff4a';
+
+  return (
+    <svg
+      className="league-emblem"
+      width={size}
+      height={size}
+      viewBox="0 0 40 44"
+      role="img"
+      aria-label={t('Emblema lega {{short}}', { short })}
+    >
+      <path
+        d="M20 2 L36 9 V22 C36 31 29 38 20 42 C11 38 4 31 4 22 V9 Z"
+        fill="#101719"
+        stroke={color}
+        strokeWidth="2"
+      />
+      <path
+        d="M20 7 L31 12 V22 C31 28 26 33 20 36 C14 33 9 28 9 22 V12 Z"
+        fill="none"
+        stroke={color}
+        strokeOpacity=".48"
+        strokeWidth="1"
+      />
+      <path d="M12 17 H28 M12 27 H28" stroke={color} strokeOpacity=".45" />
+      <text x="20" y="24" textAnchor="middle" fill={color} fontSize="8" fontWeight="900">
+        {short.replaceAll(' ', '')}
+      </text>
+    </svg>
+  );
+}
+
 function App() {
+  const { t } = useTranslation();
   const [session, setSession] = useState<Session | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
 
@@ -605,7 +738,7 @@ function App() {
             <div className="brand-mark">O</div>
             <div>
               <div className="brand-name">OVERGEAR</div>
-              <div className="brand-subtitle">TRAINING SYSTEM</div>
+              <div className="brand-subtitle">{t("TRAINING SYSTEM")}</div>
               <img
                 className="brand-signature"
                 src="/signature.png"
@@ -613,7 +746,7 @@ function App() {
               />
             </div>
           </div>
-          <p>Caricamento del tuo spazio personale...</p>
+          <p>{t("Caricamento del tuo spazio personale...")}</p>
         </section>
       </main>
     );
@@ -669,6 +802,10 @@ function Dashboard({
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [leaderboardError, setLeaderboardError] = useState('');
   const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
+  const [exerciseSearch, setExerciseSearch] = useState('');
+  const [exerciseGroupFilter, setExerciseGroupFilter] = useState<ExerciseGroup | 'Tutti'>('Tutti');
+  const [exerciseEquipmentFilter, setExerciseEquipmentFilter] = useState('Tutte');
+  const [selectedExerciseId, setSelectedExerciseId] = useState('bench-press');
 
   useEffect(() => {
     let mounted = true;
@@ -788,7 +925,7 @@ function Dashboard({
       setLeaderboardError('');
 
       try {
-        // The RPC returns only username, session count and a current-user flag.
+        // The RPC returns username, total volume, sessions and the current-user flag.
         // It never returns email addresses or account identifiers.
         const rpcClient = supabase as unknown as {
           rpc: (functionName: string) => Promise<{
@@ -812,6 +949,7 @@ function Dashboard({
           )
           .map((row) => ({
             username: String(row.username),
+            totalVolume: Math.max(0, Number(row.total_volume) || 0),
             sessions: Math.max(0, Number(row.sessions) || 0),
             isYou: row.is_you === true,
           }));
@@ -837,7 +975,7 @@ function Dashboard({
     return () => {
       mounted = false;
     };
-  }, [userId, loadingWorkouts, workouts.length, leaderboardRefreshKey]);
+  }, [userId, loadingWorkouts, workouts, leaderboardRefreshKey]);
 
   const rank = getRankInfo(workouts.length);
   const savedAvatar = AVATAR_CATALOG.find(
@@ -857,6 +995,32 @@ function Dashboard({
     (total, workout) => total + workoutVolume(workout),
     0,
   );
+  const currentLeague = getLeagueInfo(totalVolume);
+  const unlockedLeagueCount = leagueStages.filter(
+    (league) => totalVolume >= league.minimum,
+  ).length;
+  const language = (i18n.resolvedLanguage?.split('-')[0] ?? 'it') as 'it' | 'es' | 'fr';
+  const equipmentOptions = [...new Set(EXERCISE_CATALOG.map((item) => item.equipment))].sort();
+  const normalizedExerciseSearch = exerciseSearch.trim().toLocaleLowerCase();
+  const filteredExercises = EXERCISE_CATALOG.filter((item) => {
+    const localizedName = language === 'es' ? item.nameEs : language === 'fr' ? item.nameFr : item.name;
+    const matchesText = !normalizedExerciseSearch || [
+      item.name,
+      item.nameEs,
+      item.nameFr,
+      ...item.primary,
+      ...item.secondary,
+      item.equipment,
+    ].some((value) => value.toLocaleLowerCase().includes(normalizedExerciseSearch));
+    const matchesGroup = exerciseGroupFilter === 'Tutti' || item.group === exerciseGroupFilter;
+    const matchesEquipment = exerciseEquipmentFilter === 'Tutte' || item.equipment === exerciseEquipmentFilter;
+    return matchesText && matchesGroup && matchesEquipment && Boolean(localizedName);
+  });
+  const selectedExercise =
+    filteredExercises.find((item) => item.id === selectedExerciseId) ?? filteredExercises[0] ?? null;
+  const selectedExerciseGuide = selectedExercise
+    ? EXERCISE_GUIDES[language][selectedExercise.guide]
+    : null;
 
   const totalSets = workouts.reduce(
     (total, workout) =>
@@ -1028,7 +1192,7 @@ function Dashboard({
       if (error) throw error;
 
       setPersona(updatedPersona);
-      setAvatarMessage(`Avatar ${selectedAvatar.name} equipaggiato e salvato sul tuo account.`);
+      setAvatarMessage(i18n.t('Avatar {{name}} equipaggiato e salvato sul tuo account.', { name: i18n.t(selectedAvatar.name) }));
     } catch (error) {
       console.error('Errore equipaggiamento avatar:', error);
       setAvatarMessage(
@@ -1061,7 +1225,7 @@ function Dashboard({
       });
 
       if (error) throw error;
-      setPersonaMessage(`Badge "${selectedBadge.name}" equipaggiato.`);
+      setPersonaMessage(i18n.t('Badge "{{name}}" equipaggiato.', { name: i18n.t(selectedBadge.name) }));
     } catch (error) {
       console.error('Errore equipaggiamento badge:', error);
       setPersonaMessage(
@@ -1338,7 +1502,7 @@ function Dashboard({
     const { error } = await supabase.auth.signOut();
 
     if (error) {
-      setMessage(`Errore durante la disconnessione: ${error.message}`);
+      setMessage(i18n.t('Errore durante la disconnessione: {{message}}', { message: error.message }));
     }
   }
 
@@ -1386,12 +1550,12 @@ function Dashboard({
           <div className="brand-mark brand-avatar-mark">
             <img
               src={`/avatars/${currentAvatar.id}.webp`}
-              alt={`Avatar ${currentAvatar.name}`}
+              alt={`Avatar ${t(currentAvatar.name)}`}
             />
           </div>
           <div>
             <div className="brand-name">OVERGEAR</div>
-            <div className="brand-subtitle">TRAINING SYSTEM</div>
+            <div className="brand-subtitle">{t("TRAINING SYSTEM")}</div>
             <img
               className="brand-signature"
               src="/signature.png"
@@ -1400,7 +1564,7 @@ function Dashboard({
           </div>
         </div>
 
-        <div className="nav-label">MENU PRINCIPALE</div>
+        <div className="nav-label">{t("MENU PRINCIPALE")}</div>
 
         <nav className="navigation">
           {navigation.map((item) => (
@@ -1412,21 +1576,21 @@ function Dashboard({
               onClick={() => changePage(item.label)}
             >
               <span className="nav-icon">{item.icon}</span>
-              {item.label}
+              {t(item.label)}
             </button>
           ))}
         </nav>
 
         <div className="sidebar-bottom">
           <div className="sidebar-line" />
-          <div className="version">OVERGEAR · VERSION 1.0</div>
+          <div className="version">{t("OVERGEAR · VERSION 1.0")}</div>
         </div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
           <div className="breadcrumb">
-            OVERGEAR <span>/</span> {activePage.toUpperCase()}
+            OVERGEAR <span>/</span> {t(activePage).toUpperCase()}
           </div>
 
           <div className="topbar-actions">
@@ -1434,7 +1598,7 @@ function Dashboard({
             <span>{t('language')}</span>
             <select
               className="language-select"
-              aria-label="Seleziona lingua"
+              aria-label={t('Seleziona lingua')}
               value={i18n.resolvedLanguage?.split('-')[0] ?? 'it'}
               onChange={(event) => {
                 const language = event.target.value;
@@ -1456,43 +1620,45 @@ function Dashboard({
               <div className="account-avatar">
                 <img
                   src={`/avatars/${currentAvatar.id}.webp`}
-                  alt={`Avatar ${currentAvatar.name}`}
+                  alt={`Avatar ${t(currentAvatar.name)}`}
                 />
               </div>
 
               <div className="account-info">
-                <strong>
-                  {profileLoading && !username
-                    ? 'Caricamento...'
-                    : `@${username || 'account'}`}
-                </strong>
-                <span>ACCOUNT PERSONALE</span>
+                <div className="account-info-line">
+                  <strong>
+                    {profileLoading && !username
+                      ? t('Caricamento...')
+                      : `@${username || 'account'}`}
+                  </strong>
+                  <span className={`account-info-league league-${currentLeague.theme}`} >
+                    <LeagueEmblem theme={currentLeague.theme} short={currentLeague.short} size={19} />
+                    {t(currentLeague.title)}
+                  </span>
+                </div>
+                <span>{t('ACCOUNT PERSONALE')}</span>
               </div>
             </div>
 
             <div className="status">
               <span className="status-dot" />
               {loadingWorkouts
-                ? 'SYNC...'
+                ? t('SYNC...')
                 : cloudError
-                  ? 'SYNC ERROR'
-                  : 'CLOUD SYNC'}
+                  ? t('SYNC ERROR')
+                  : t('CLOUD SYNC')}
             </div>
 
             <button
               type="button"
               className="signout-button"
               onClick={() => void handleSignOut()}
-            >
-              ESCI
-            </button>
+            >{t("ESCI")}</button>
           </div>
         </header>
 
         {loadingWorkouts && (
-          <div className="notice">
-            Sincronizzazione del tuo storico con il database...
-          </div>
+          <div className="notice">{t("Sincronizzazione del tuo storico con il database...")}</div>
         )}
 
         {cloudError && <div className="notice">{cloudError}</div>}
@@ -1501,20 +1667,13 @@ function Dashboard({
           <div className="dashboard">
             <section className="welcome">
               <div className="eyebrow">
-                <span /> YOUR TRAINING. YOUR RULES.
-              </div>
+                <span />{' '}{t("YOUR TRAINING. YOUR RULES.")}</div>
 
-              <h1>
-                BUILD YOUR
-                <br />
-                <span>STRONGER SELF.</span>
+              <h1>{t("BUILD YOUR")}<br />
+                <span>{t("STRONGER SELF.")}</span>
               </h1>
 
-              <p>
-                Ogni sessione è un passo avanti.
-                <br />
-                Misura i progressi. Costruisci il tuo potenziale.
-              </p>
+              <p>{t("Ogni sessione è un passo avanti.")}<br />{t("Misura i progressi. Costruisci il tuo potenziale.")}</p>
 
               <button
                 className="primary-button"
@@ -1523,28 +1682,29 @@ function Dashboard({
                   startNewWorkout();
                 }}
               >
-                <span>+</span> NUOVO ALLENAMENTO
-              </button>
+                <span>+</span>{' '}{t("NUOVO ALLENAMENTO")}</button>
 
-              <div className="hero-index">
-                01 — TRAINING OVER EVERYTHING
-              </div>
+              <div className="hero-index">{t("01 — TRAINING OVER EVERYTHING")}</div>
             </section>
 
             <section className="section">
               <div className="section-heading">
                 <div>
-                  <div className="eyebrow">YOUR PERFORMANCE</div>
-                  <h2>Il tuo spazio</h2>
+                  <div className="eyebrow">{t("YOUR PERFORMANCE")}</div>
+                  <h2>{t("Il tuo spazio")}</h2>
                 </div>
-                <div className="section-tag">OVERVIEW / 01</div>
+                <div className="section-tag">{t("OVERVIEW / 01")}</div>
               </div>
 
               <div className="stats-grid">
                 <div className="stat-card workout-rank-card">
                   <div className="rank-stat-heading">
-                    <div className="stat-label">ALLENAMENTI</div>
-                    <span className="rank-level">LEVEL {rank.level}</span>
+                    <div className="stat-label">{t("ALLENAMENTI")}</div>
+                    <span className="rank-level">{t("LEVEL")}{' '}{rank.level}</span>
+                    <span className={`home-league league-${currentLeague.theme}`}>
+                      <LeagueEmblem theme={currentLeague.theme} short={currentLeague.short} size={17} />
+                      {t(currentLeague.title)}
+                    </span>
                   </div>
 
                   <div className="workout-rank-main">
@@ -1554,27 +1714,25 @@ function Dashboard({
                           ? '—'
                           : String(workouts.length).padStart(2, '0')}
                       </div>
-                      <div className="stat-description">
-                        Sessioni registrate
-                      </div>
+                      <div className="stat-description">{t("Sessioni registrate")}</div>
                     </div>
 
                     <div className="rank-emblem-wrap">
                       <RankEmblem rank={rank.key} />
-                      <span>{rank.name.toUpperCase()}</span>
+                      <span>{t(rank.name).toUpperCase()}</span>
                     </div>
                   </div>
 
                   <div className="rank-progress-copy">
                     <span>
                       {rank.nextName
-                        ? `PROSSIMO RANGO · ${rank.nextName.toUpperCase()}`
-                        : 'RANGO MASSIMO RAGGIUNTO'}
+                        ? `${t('PROSSIMO RANGO')} · ${t(rank.nextName).toUpperCase()}`
+                        : t('RANGO MASSIMO RAGGIUNTO')}
                     </span>
                     <strong>
                       {rank.nextName
                         ? `${rank.remaining} ${
-                            rank.remaining === 1 ? 'SESSIONE' : 'SESSIONI'
+                            rank.remaining === 1 ? t('SESSIONE') : t('SESSIONI')
                           }`
                         : 'MAX'}
                     </strong>
@@ -1589,17 +1747,17 @@ function Dashboard({
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-label">ESERCIZI</div>
+                  <div className="stat-label">{t("ESERCIZI")}</div>
                   <div className="stat-value">
                     {loadingWorkouts
                       ? '—'
                       : String(uniqueExercises).padStart(2, '0')}
                   </div>
-                  <div className="stat-description">Nel tuo archivio</div>
+                  <div className="stat-description">{t("Nel tuo archivio")}</div>
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-label">VOLUME TOTALE</div>
+                  <div className="stat-label">{t("VOLUME TOTALE")}</div>
                   <div className="stat-value">
                     {loadingWorkouts
                       ? '—'
@@ -1607,29 +1765,28 @@ function Dashboard({
                         ? formatNumber(totalVolume)
                         : '—'}
                   </div>
-                  <div className="stat-description">Kg movimentati</div>
+                  <div className="stat-description">{t("Kg movimentati")}</div>
                 </div>
 
                 <div className="stat-card">
-                  <div className="stat-label">SERIE TOTALI</div>
+                  <div className="stat-label">{t("SERIE TOTALI")}</div>
                   <div className="stat-value">
                     {loadingWorkouts
                       ? '—'
                       : String(totalSets).padStart(2, '0')}
                   </div>
-                  <div className="stat-description">Serie registrate</div>
+                  <div className="stat-description">{t("Serie registrate")}</div>
                 </div>
 
                 <div className="stat-card streak-stat-card">
-                  <div className="stat-label">STREAK ATTUALE</div>
+                  <div className="stat-label">{t("STREAK ATTUALE")}</div>
                   <div className="stat-value">
                     {loadingWorkouts ? '—' : `${streak.current} G`}
                   </div>
                   <div className="stat-description">
                     {loadingWorkouts ? 'Calcolo in corso...' : streak.message}
                   </div>
-                  <div className="stat-description">
-                    RECORD PERSONALE · {loadingWorkouts ? '—' : `${streak.best} G`}
+                  <div className="stat-description">{t("RECORD PERSONALE ·")}{' '}{loadingWorkouts ? '—' : `${streak.best} G`}
                   </div>
                 </div>
               </div>
@@ -1638,41 +1795,37 @@ function Dashboard({
             <section className="bottom-grid">
               <div className="content-card program-card">
                 <div className="card-topline">
-                  <span>01 / PROGRAMMA</span>
-                  <span className="empty-tag">IN SVILUPPO</span>
+                  <span>{t("01 / PROGRAMMA")}</span>
+                  <span className="empty-tag">{t("IN SVILUPPO")}</span>
                 </div>
-                <h3>Il tuo prossimo livello.</h3>
-                <p>
-                  Registra le tue sessioni e inizia a costruire
-                  il tuo storico di allenamento.
-                </p>
+                <h3>{t("Il tuo prossimo livello.")}</h3>
+                <p>{t("Registra le tue sessioni e inizia a costruire il tuo storico di allenamento.")}</p>
                 <button
                   className="text-button"
                   onClick={() => {
                     setActivePage('Allenamenti');
                     startNewWorkout();
                   }}
-                >
-                  CREA ALLENAMENTO <span>↗</span>
+                >{t("CREA ALLENAMENTO")}{' '}<span>↗</span>
                 </button>
               </div>
 
               <div className="content-card activity-card">
                 <div className="card-topline">
-                  <span>02 / ATTIVITÀ</span>
-                  <span className="empty-tag">RECENTE</span>
+                  <span>{t("02 / ATTIVITÀ")}</span>
+                  <span className="empty-tag">{t("RECENTE")}</span>
                 </div>
-                <h3>Le tue sessioni.</h3>
+                <h3>{t("Le tue sessioni.")}</h3>
 
                 {loadingWorkouts ? (
                   <div className="empty-state">
-                    <p>Caricamento dello storico...</p>
+                    <p>{t("Caricamento dello storico...")}</p>
                   </div>
                 ) : workouts.length === 0 ? (
                   <div className="empty-state">
                     <div className="empty-symbol">＋</div>
-                    <p>Ancora nessuna sessione registrata.</p>
-                    <span>I tuoi progressi appariranno qui.</span>
+                    <p>{t("Ancora nessuna sessione registrata.")}</p>
+                    <span>{t("I tuoi progressi appariranno qui.")}</span>
                   </div>
                 ) : (
                   <div className="recent-workouts">
@@ -1682,7 +1835,7 @@ function Dashboard({
                           <strong>{workout.name}</strong>
                           <span>{formatDate(workout.date)}</span>
                         </div>
-                        <b>{formatNumber(workoutVolume(workout))} kg</b>
+                        <b>{formatNumber(workoutVolume(workout))}{' '}{t("kg")}</b>
                       </div>
                     ))}
                   </div>
@@ -1696,9 +1849,9 @@ function Dashboard({
           <div className="workout-page">
             <div className="page-heading">
               <div>
-                <div className="eyebrow">TRAINING MANAGEMENT</div>
-                <h1>Allenamenti<span>.</span></h1>
-                <p>Registra ogni sessione. Misura ogni progresso.</p>
+                <div className="eyebrow">{t("TRAINING MANAGEMENT")}</div>
+                <h1>{t("Allenamenti")}<span>.</span></h1>
+                <p>{t("Registra ogni sessione. Misura ogni progresso.")}</p>
               </div>
 
               {!isCreating && (
@@ -1707,16 +1860,15 @@ function Dashboard({
                   onClick={startNewWorkout}
                   disabled={loadingWorkouts}
                 >
-                  <span>+</span> NUOVA SESSIONE
-                </button>
+                  <span>+</span>{' '}{t("NUOVA SESSIONE")}</button>
               )}
             </div>
 
-            {message && <div className="notice">{message}</div>}
+            {message && <div className="notice">{t(message)}</div>}
 
             {loadingWorkouts ? (
               <div className="history-empty">
-                <p>Caricamento degli allenamenti dal cloud...</p>
+                <p>{t("Caricamento degli allenamenti dal cloud...")}</p>
               </div>
             ) : isCreating ? (
               <form className="workout-form" onSubmit={saveWorkout}>
@@ -1739,24 +1891,22 @@ function Dashboard({
                     className="cancel-button"
                     onClick={cancelWorkoutEditing}
                     disabled={savingWorkout}
-                  >
-                    ANNULLA
-                  </button>
+                  >{t("ANNULLA")}</button>
                 </div>
 
                 <div className="field-grid">
                   <label className="field">
-                    <span>NOME ALLENAMENTO</span>
+                    <span>{t("NOME ALLENAMENTO")}</span>
                     <input
                       value={draftName}
                       onChange={(event) => setDraftName(event.target.value)}
-                      placeholder="Es. Petto e tricipiti"
+                      placeholder={t('Es. Petto e tricipiti')}
                       maxLength={60}
                     />
                   </label>
 
                   <label className="field">
-                    <span>DATA</span>
+                    <span>{t("DATA")}</span>
                     <input
                       type="date"
                       value={draftDate}
@@ -1770,21 +1920,18 @@ function Dashboard({
 
                 <div className="form-section-heading exercise-heading">
                   <div>
-                    <span className="form-index">02 / ESERCIZI</span>
-                    <h2>Composizione della sessione</h2>
+                    <span className="form-index">{t("02 / ESERCIZI")}</span>
+                    <h2>{t("Composizione della sessione")}</h2>
                   </div>
                   <span className="exercise-count">
-                    {draftExercises.length} ESERCIZI
-                  </span>
+                    {draftExercises.length}{' '}{t("ESERCIZI")}</span>
                 </div>
 
                 {draftExercises.length === 0 ? (
                   <div className="form-empty-state">
                     <span>＋</span>
-                    <p>Nessun esercizio aggiunto.</p>
-                    <small>
-                      Inserisci il primo esercizio per iniziare la sessione.
-                    </small>
+                    <p>{t("Nessun esercizio aggiunto.")}</p>
+                    <small>{t("Inserisci il primo esercizio per iniziare la sessione.")}</small>
                   </div>
                 ) : (
                   <div className="draft-exercises">
@@ -1792,13 +1939,12 @@ function Dashboard({
                       <div className="draft-exercise" key={exercise.id}>
                         <div className="draft-exercise-header">
                           <div>
-                            <span className="exercise-number">
-                              EXERCISE{' '}
+                            <span className="exercise-number">{t("EXERCISE")}{' '}
                               {String(exerciseIndex + 1).padStart(2, '0')}
                             </span>
                             <h3>{exercise.name}</h3>
                             <span className="muscle-label">
-                              {exercise.muscle}
+                              {t(exercise.muscle)}
                             </span>
                           </div>
 
@@ -1806,16 +1952,14 @@ function Dashboard({
                             type="button"
                             className="remove-button"
                             onClick={() => removeExercise(exercise.id)}
-                          >
-                            RIMUOVI
-                          </button>
+                          >{t("RIMUOVI")}</button>
                         </div>
 
                         <div className="set-table">
                           <div className="set-row set-header">
-                            <span>SERIE</span>
-                            <span>PESO (KG)</span>
-                            <span>RIPETIZIONI</span>
+                            <span>{t("SERIE")}</span>
+                            <span>{t("PESO (KG)")}</span>
+                            <span>{t("RIPETIZIONI")}</span>
                             <span />
                           </div>
 
@@ -1830,7 +1974,7 @@ function Dashboard({
                                 min="0"
                                 step="0.5"
                                 value={set.weight ?? ''}
-                                aria-label={`Peso serie ${setIndex + 1}`}
+                                aria-label={t('Peso serie {{index}}', { index: setIndex + 1 })}
                                 onFocus={(event) =>
                                   event.currentTarget.select()
                                 }
@@ -1849,7 +1993,7 @@ function Dashboard({
                                 min="0"
                                 step="1"
                                 value={set.reps ?? ''}
-                                aria-label={`Ripetizioni serie ${setIndex + 1}`}
+                                aria-label={t('Ripetizioni serie {{index}}', { index: setIndex + 1 })}
                                 onFocus={(event) =>
                                   event.currentTarget.select()
                                 }
@@ -1870,7 +2014,7 @@ function Dashboard({
                                 onClick={() =>
                                   removeSet(exercise.id, set.id)
                                 }
-                                aria-label="Rimuovi serie"
+                                aria-label={t('Rimuovi serie')}
                               >
                                 ×
                               </button>
@@ -1882,9 +2026,7 @@ function Dashboard({
                           type="button"
                           className="add-set-button"
                           onClick={() => addSet(exercise.id)}
-                        >
-                          + AGGIUNGI SERIE
-                        </button>
+                        >{t("+ AGGIUNGI SERIE")}</button>
                       </div>
                     ))}
                   </div>
@@ -1894,14 +2036,14 @@ function Dashboard({
 
                 <div className="form-section-heading exercise-heading">
                   <div>
-                    <span className="form-index">03 / NUOVO ESERCIZIO</span>
-                    <h2>Aggiungi un altro esercizio</h2>
+                    <span className="form-index">{t("03 / NUOVO ESERCIZIO")}</span>
+                    <h2>{t("Aggiungi un altro esercizio")}</h2>
                   </div>
                 </div>
 
                 <div className="add-exercise-row">
                   <label className="field exercise-name-field">
-                    <span>NOME ESERCIZIO</span>
+                    <span>{t("NOME ESERCIZIO")}</span>
                     <input
                       value={exerciseName}
                       onChange={(event) => setExerciseName(event.target.value)}
@@ -1911,13 +2053,13 @@ function Dashboard({
                           addExercise();
                         }
                       }}
-                      placeholder="Es. Panca piana bilanciere"
+                      placeholder={t('Es. Panca piana bilanciere')}
                       maxLength={70}
                     />
                   </label>
 
                   <label className="field muscle-field">
-                    <span>GRUPPO MUSCOLARE</span>
+                    <span>{t("GRUPPO MUSCOLARE")}</span>
                     <select
                       value={exerciseMuscle}
                       onChange={(event) =>
@@ -1926,7 +2068,7 @@ function Dashboard({
                     >
                       {muscleGroups.map((muscle) => (
                         <option key={muscle} value={muscle}>
-                          {muscle}
+                          {t(muscle)}
                         </option>
                       ))}
                     </select>
@@ -1936,13 +2078,11 @@ function Dashboard({
                     type="button"
                     className="secondary-button add-exercise-button"
                     onClick={addExercise}
-                  >
-                    + AGGIUNGI
-                  </button>
+                  >{t("+ AGGIUNGI")}</button>
                 </div>
 
                 <div className="form-actions">
-                  <span>{draftExercises.length} esercizi nella sessione</span>
+                  <span>{draftExercises.length}{' '}{t("esercizi nella sessione")}</span>
                   <button
                     type="submit"
                     className="primary-button"
@@ -1961,28 +2101,23 @@ function Dashboard({
               <section className="workout-history">
                 <div className="history-heading">
                   <div>
-                    <span className="form-index">01 / ARCHIVIO</span>
-                    <h2>Storico sessioni</h2>
+                    <span className="form-index">{t("01 / ARCHIVIO")}</span>
+                    <h2>{t("Storico sessioni")}</h2>
                   </div>
                   <span className="exercise-count">
-                    {workouts.length} SESSIONI
-                  </span>
+                    {workouts.length}{' '}{t("SESSIONI")}</span>
                 </div>
 
                 {workouts.length === 0 ? (
                   <div className="history-empty">
                     <div className="empty-symbol">＋</div>
-                    <h3>Il tuo storico inizia qui.</h3>
-                    <p>
-                      Non hai ancora registrato allenamenti.
-                      Crea la tua prima sessione per iniziare.
-                    </p>
+                    <h3>{t("Il tuo storico inizia qui.")}</h3>
+                    <p>{t("Non hai ancora registrato allenamenti. Crea la tua prima sessione per iniziare.")}</p>
                     <button
                       className="primary-button"
                       onClick={startNewWorkout}
                     >
-                      <span>+</span> CREA PRIMO ALLENAMENTO
-                    </button>
+                      <span>+</span>{' '}{t("CREA PRIMO ALLENAMENTO")}</button>
                   </div>
                 ) : (
                   <div className="workout-list">
@@ -2011,35 +2146,30 @@ function Dashboard({
                                 type="button"
                                 className="edit-button"
                                 onClick={() => startEditWorkout(workout)}
-                              >
-                                MODIFICA
-                              </button>
+                              >{t("MODIFICA")}</button>
                               <button
                                 type="button"
                                 className="remove-button"
                                 onClick={() =>
                                   void deleteWorkout(workout.id)
                                 }
-                              >
-                                ELIMINA
-                              </button>
+                              >{t("ELIMINA")}</button>
                             </div>
                           </div>
 
                           <div className="history-metrics">
                             <div>
                               <strong>{workout.exercises.length}</strong>
-                              <span>ESERCIZI</span>
+                              <span>{t("ESERCIZI")}</span>
                             </div>
                             <div>
                               <strong>{numberOfSets}</strong>
-                              <span>SERIE</span>
+                              <span>{t("SERIE")}</span>
                             </div>
                             <div>
                               <strong>
-                                {formatNumber(workoutVolume(workout))} kg
-                              </strong>
-                              <span>VOLUME</span>
+                                {formatNumber(workoutVolume(workout))}{' '}{t("kg")}</strong>
+                              <span>{t("VOLUME")}</span>
                             </div>
                           </div>
 
@@ -2052,9 +2182,7 @@ function Dashboard({
                                 <div className="history-exercise-heading">
                                   <span>{exercise.name}</span>
                                   <small>
-                                    {exercise.muscle} · {exercise.sets.length}{' '}
-                                    serie
-                                  </small>
+                                    {t(exercise.muscle)} · {exercise.sets.length}{' '}{t("serie")}</small>
                                 </div>
 
                                 <div className="history-set-details">
@@ -2063,28 +2191,21 @@ function Dashboard({
                                       className="history-set-detail"
                                       key={set.id}
                                     >
-                                      <span className="history-set-label">
-                                        SERIE{' '}
+                                      <span className="history-set-label">{t("SERIE")}{' '}
                                         {String(setIndex + 1).padStart(2, '0')}
                                       </span>
                                       <strong>
                                         {set.weight === null
                                           ? '—'
-                                          : formatNumber(set.weight)}{' '}
-                                        kg
-                                      </strong>
+                                          : formatNumber(set.weight)}{' '}{t("kg")}</strong>
                                       <span>×</span>
                                       <strong>{set.reps ?? '—'}</strong>
-                                      <span className="history-reps-label">
-                                        rip.
-                                      </span>
+                                      <span className="history-reps-label">{t("rip.")}</span>
                                     </div>
                                   ))}
                                 </div>
 
-                                <div className="history-exercise-volume">
-                                  VOLUME ESERCIZIO:
-                                  <strong>
+                                <div className="history-exercise-volume">{t("VOLUME ESERCIZIO:")}<strong>
                                     {formatNumber(
                                       exercise.sets.reduce(
                                         (total, set) =>
@@ -2092,9 +2213,7 @@ function Dashboard({
                                           (set.weight ?? 0) * (set.reps ?? 0),
                                         0,
                                       ),
-                                    )}{' '}
-                                    kg
-                                  </strong>
+                                    )}{' '}{t("kg")}</strong>
                                 </div>
                               </div>
                             ))}
@@ -2110,23 +2229,146 @@ function Dashboard({
         )}
 
         {activePage === 'Esercizi' && (
-          <div className="workout-page">
+          <div className="workout-page exercise-library-page">
             <div className="page-heading">
               <div>
-                <div className="eyebrow">EXERCISE LIBRARY</div>
+                <div className="eyebrow">{t("EXERCISE LIBRARY")}</div>
                 <h1>
-                  Esercizi<span>.</span>
+                  {t('Esercizi')}<span>.</span>
                 </h1>
-                <p>Il catalogo degli esercizi sarà il prossimo modulo.</p>
+                <p>{t('Archivio consultabile di esercizi, gruppi muscolari e tecnica esecutiva.')}</p>
+              </div>
+              <div className="exercise-total-count">
+                <strong>{EXERCISE_CATALOG.length}</strong>
+                <span>{t('ESERCIZI CATALOGATI')}</span>
               </div>
             </div>
-            <div className="coming-soon">
-              <span>02 / EXERCISE DATABASE</span>
-              <h2>La tua libreria di esercizi.</h2>
-              <p>
-                Costruiremo un archivio organizzato per muscolo,
-                attrezzatura, esecuzione e varianti.
-              </p>
+
+            <section className="exercise-library-toolbar">
+              <label className="exercise-search-field">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  type="search"
+                  value={exerciseSearch}
+                  onChange={(event) => setExerciseSearch(event.target.value)}
+                  placeholder={t('Cerca esercizio, muscolo o attrezzatura...')}
+                  aria-label={t('Cerca nel catalogo')}
+                />
+              </label>
+              <label className="exercise-equipment-field">
+                <span>{t('ATTREZZATURA')}</span>
+                <select
+                  value={exerciseEquipmentFilter}
+                  onChange={(event) => setExerciseEquipmentFilter(event.target.value)}
+                >
+                  <option value="Tutte">{t('Tutte le attrezzature')}</option>
+                  {equipmentOptions.map((equipment) => (
+                    <option key={equipment} value={equipment}>{t(equipment)}</option>
+                  ))}
+                </select>
+              </label>
+            </section>
+
+            <div className="exercise-category-filters" aria-label={t('Filtra per gruppo muscolare')}>
+              <button
+                type="button"
+                className={exerciseGroupFilter === 'Tutti' ? 'active' : ''}
+                onClick={() => setExerciseGroupFilter('Tutti')}
+              >
+                {t('Tutti')}
+              </button>
+              {EXERCISE_GROUPS.map((group) => (
+                <button
+                  type="button"
+                  key={group}
+                  className={exerciseGroupFilter === group ? 'active' : ''}
+                  onClick={() => setExerciseGroupFilter(group)}
+                >
+                  {t(group)}
+                </button>
+              ))}
+            </div>
+
+            <div className="exercise-library-layout">
+              <section className="exercise-results-panel">
+                <div className="exercise-results-heading">
+                  <span>{t('RISULTATI')}</span>
+                  <strong>{filteredExercises.length} / {EXERCISE_CATALOG.length}</strong>
+                </div>
+                {filteredExercises.length === 0 ? (
+                  <div className="exercise-empty-state">
+                    <strong>{t('Nessun esercizio trovato')}</strong>
+                    <p>{t('Modifica la ricerca o rimuovi uno dei filtri.')}</p>
+                  </div>
+                ) : (
+                  <div className="exercise-results-grid">
+                    {filteredExercises.map((item) => {
+                      const itemName = language === 'es' ? item.nameEs : language === 'fr' ? item.nameFr : item.name;
+                      const selected = selectedExercise?.id === item.id;
+                      return (
+                        <button
+                          type="button"
+                          key={item.id}
+                          className={`exercise-result-card ${selected ? 'selected' : ''}`}
+                          onClick={() => setSelectedExerciseId(item.id)}
+                        >
+                          <span className={`exercise-card-muscle-dot muscle-${item.focus}`} />
+                          <span className="exercise-card-copy">
+                            <strong>{itemName}</strong>
+                            <small>{t(item.group)} · {t(item.equipment)}</small>
+                          </span>
+                          <span className="exercise-card-arrow">›</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {selectedExercise && selectedExerciseGuide && (
+                <aside className="exercise-detail-panel">
+                  <div className="exercise-detail-heading">
+                    <div>
+                      <span className="form-index">{t(selectedExercise.group).toUpperCase()}</span>
+                      <h2>{language === 'es' ? selectedExercise.nameEs : language === 'fr' ? selectedExercise.nameFr : selectedExercise.name}</h2>
+                      <p>{t(selectedExercise.equipment)}</p>
+                    </div>
+                  </div>
+
+                  <ExerciseMuscleMap focus={selectedExercise.focus} view={selectedExercise.view} />
+
+                  <div className="exercise-muscle-columns">
+                    <div>
+                      <span>{t('MUSCOLI PRINCIPALI')}</span>
+                      <strong>{selectedExercise.primary.map((muscle) => t(muscle)).join(' · ')}</strong>
+                    </div>
+                    <div>
+                      <span>{t('MUSCOLI SECONDARI')}</span>
+                      <strong>{selectedExercise.secondary.map((muscle) => t(muscle)).join(' · ')}</strong>
+                    </div>
+                  </div>
+
+                  <section className="exercise-guide-section">
+                    <h3>{t('Descrizione')}</h3>
+                    <p>{selectedExerciseGuide.summary}</p>
+                    <h3>{t('Esecuzione')}</h3>
+                    <ol>
+                      {selectedExerciseGuide.execution.map((step, index) => (
+                        <li key={`${selectedExercise.id}-step-${index}`}>{step}</li>
+                      ))}
+                    </ol>
+                    <h3>{t('Errori comuni')}</h3>
+                    <ul>
+                      {selectedExerciseGuide.errors.map((error, index) => (
+                        <li key={`${selectedExercise.id}-error-${index}`}>{error}</li>
+                      ))}
+                    </ul>
+                  </section>
+                  <p className="exercise-information-note">
+                    {t('Le indicazioni sono generali: adatta carico e ampiezza alla tua mobilità e interrompi in caso di dolore.')}
+                  </p>
+                </aside>
+              )}
             </div>
           </div>
         )}
@@ -2135,44 +2377,40 @@ function Dashboard({
           <div className="workout-page">
             <div className="page-heading">
               <div>
-                <div className="eyebrow">PERFORMANCE ANALYTICS</div>
-                <h1>
-                  Progressi<span>.</span>
+                <div className="eyebrow">{t("PERFORMANCE ANALYTICS")}</div>
+                <h1>{t("Progressi")}<span>.</span>
                 </h1>
-                <p>I tuoi numeri, senza supposizioni.</p>
+                <p>{t("I tuoi numeri, senza supposizioni.")}</p>
               </div>
             </div>
 
             <div className="stats-grid progress-stats">
               <div className="stat-card">
-                <div className="stat-label">SESSIONI</div>
+                <div className="stat-label">{t("SESSIONI")}</div>
                 <div className="stat-value">{workouts.length}</div>
-                <div className="stat-description">Allenamenti registrati</div>
+                <div className="stat-description">{t("Allenamenti registrati")}</div>
               </div>
               <div className="stat-card">
-                <div className="stat-label">VOLUME</div>
+                <div className="stat-label">{t("VOLUME")}</div>
                 <div className="stat-value">{formatNumber(totalVolume)}</div>
-                <div className="stat-description">Kg movimentati</div>
+                <div className="stat-description">{t("Kg movimentati")}</div>
               </div>
               <div className="stat-card">
-                <div className="stat-label">SERIE</div>
+                <div className="stat-label">{t("SERIE")}</div>
                 <div className="stat-value">{totalSets}</div>
-                <div className="stat-description">Serie registrate</div>
+                <div className="stat-description">{t("Serie registrate")}</div>
               </div>
               <div className="stat-card">
-                <div className="stat-label">ESERCIZI</div>
+                <div className="stat-label">{t("ESERCIZI")}</div>
                 <div className="stat-value">{uniqueExercises}</div>
-                <div className="stat-description">Esercizi distinti</div>
+                <div className="stat-description">{t("Esercizi distinti")}</div>
               </div>
             </div>
 
             <div className="coming-soon">
-              <span>03 / PERFORMANCE TRACKING</span>
-              <h2>Analisi in sviluppo.</h2>
-              <p>
-                In seguito aggiungeremo grafici dei carichi,
-                record personali e andamento del volume nel tempo.
-              </p>
+              <span>{t("03 / PERFORMANCE TRACKING")}</span>
+              <h2>{t("Analisi in sviluppo.")}</h2>
+              <p>{t("In seguito aggiungeremo grafici dei carichi, record personali e andamento del volume nel tempo.")}</p>
             </div>
           </div>
         )}
@@ -2181,11 +2419,10 @@ function Dashboard({
           <div className="workout-page leaderboard-page">
             <div className="page-heading">
               <div>
-                <div className="eyebrow">OVERGEAR WORLD RANKING</div>
-                <h1>
-                  Classifica<span>.</span>
+                <div className="eyebrow">{t("OVERGEAR WORLD RANKING")}</div>
+                <h1>{t("Classifica")}<span>.</span>
                 </h1>
-                <p>I tre account con il maggior numero di sessioni registrate.</p>
+                <p>{t("I tre account con il maggior volume totale movimentato.")}</p>
               </div>
               <button
                 type="button"
@@ -2193,38 +2430,34 @@ function Dashboard({
                 onClick={() => setLeaderboardRefreshKey((current) => current + 1)}
                 disabled={leaderboardLoading || loadingWorkouts}
               >
-                {leaderboardLoading ? 'AGGIORNAMENTO...' : 'AGGIORNA CLASSIFICA'}
+                {leaderboardLoading ? t('AGGIORNAMENTO...') : t('AGGIORNA CLASSIFICA')}
               </button>
             </div>
 
             <section className="leaderboard-panel">
               <div className="leaderboard-panel-heading">
                 <div>
-                  <span className="form-index">GLOBAL TOP 3</span>
-                  <h2>I più costanti di Overgear</h2>
-                  <p>Graduatoria ordinata per numero totale di allenamenti salvati.</p>
+                  <span className="form-index">{t("GLOBAL TOP 3")}</span>
+                  <h2>{t("I volumi più alti di Overgear")}</h2>
+                  <p>{t("Graduatoria ordinata per volume totale movimentato (peso × ripetizioni).")}</p>
                 </div>
-                <span className="leaderboard-scope">TUTTI GLI UTENTI</span>
+                <span className="leaderboard-scope">{t("TUTTI GLI UTENTI")}</span>
               </div>
 
               {leaderboardLoading ? (
                 <div className="leaderboard-state">
                   <span className="leaderboard-loader" />
-                  <p>Caricamento della classifica mondiale...</p>
+                  <p>{t("Caricamento della classifica mondiale...")}</p>
                 </div>
               ) : leaderboardError ? (
                 <div className="leaderboard-state leaderboard-error">
-                  <strong>CLASSIFICA NON ANCORA DISPONIBILE</strong>
-                  <p>
-                    Per attivarla, esegui lo script
-                    <code> supabase/get_global_leaderboard.sql </code>
-                    nel SQL Editor del progetto Supabase e poi aggiorna la classifica.
-                  </p>
-                  <small>Dettaglio: {leaderboardError}</small>
+                  <strong>{t("CLASSIFICA NON ANCORA DISPONIBILE")}</strong>
+                  <p>{t("Per attivarla, esegui lo script")}<code>{' '}{t("supabase/get_global_leaderboard.sql")}{' '}</code>{t("nel SQL Editor del progetto Supabase e poi aggiorna la classifica.")}</p>
+                  <small>{t("Dettaglio:")}{' '}{leaderboardError}</small>
                 </div>
               ) : leaderboardEntries.length === 0 ? (
                 <div className="leaderboard-state">
-                  <p>Non ci sono ancora profili con uno username disponibile.</p>
+                  <p>{t("Non ci sono ancora profili con uno username disponibile.")}</p>
                 </div>
               ) : (
                 <div className="leaderboard-list">
@@ -2235,18 +2468,26 @@ function Dashboard({
                     >
                       <div className="leaderboard-place">
                         <strong>{String(index + 1).padStart(2, '0')}</strong>
-                        <span>{index === 0 ? '1° POSTO' : index === 1 ? '2° POSTO' : '3° POSTO'}</span>
+                        <span>{index === 0 ? t('1° POSTO') : index === 1 ? t('2° POSTO') : t('3° POSTO')}</span>
                       </div>
 
                       <div className="leaderboard-user">
-                        <span className="leaderboard-user-label">OVERGEAR MEMBER</span>
-                        <strong>@{entry.username}</strong>
-                        {entry.isYou && <span className="leaderboard-you">TU</span>}
+                        <span className="leaderboard-user-label">{t("OVERGEAR MEMBER")}</span>
+                        <div className="leaderboard-user-name-row">
+                          <strong>@{entry.username}</strong>
+                          <span className={`leaderboard-user-league league-${getLeagueInfo(entry.totalVolume).theme}`}>
+                            <LeagueEmblem theme={getLeagueInfo(entry.totalVolume).theme} short={getLeagueInfo(entry.totalVolume).short} size={19} />
+                            {t(getLeagueInfo(entry.totalVolume).title)}
+                          </span>
+                        </div>
+                        {entry.isYou && <span className="leaderboard-you">{t("TU")}</span>}
                       </div>
 
                       <div className="leaderboard-score">
-                        <strong>{entry.sessions.toLocaleString('it-IT')}</strong>
-                        <span>{entry.sessions === 1 ? 'SESSIONE' : 'SESSIONI'}</span>
+                        <strong>{formatNumber(entry.sessions)}</strong>
+                        <span>{entry.sessions === 1 ? t('SESSIONE') : t('SESSIONI')}</span>
+                        <small className="leaderboard-volume">
+                          {formatNumber(entry.totalVolume)}{' '}{t("KG MOVIMENTATI")}</small>
                       </div>
                     </article>
                   ))}
@@ -2254,7 +2495,70 @@ function Dashboard({
               )}
 
               <div className="leaderboard-footnote">
-                La classifica considera le sessioni presenti nel database. Nessun indirizzo email o dato di contatto viene mostrato.
+                {t('La classifica è ordinata per volume totale (peso × ripetizioni). Il numero di sessioni è mostrato separatamente. Nessun indirizzo email o dato di contatto viene mostrato.')}
+              </div>
+            </section>
+
+            <section className="persona-section league-collection-section">
+              <div className="persona-section-heading league-collection-heading">
+                <div>
+                  <span className="form-index">{t("02 / LEAGUE COLLECTION")}</span>
+                  <h2>{t('La bacheca delle leghe')}</h2>
+                  <p>{t('Ogni serie contribuisce al volume totale. Le divisioni si sbloccano una volta raggiunta la soglia indicata.')}</p>
+                </div>
+                <span className="badge-counter">
+                  {unlockedLeagueCount}/{leagueStages.length} {t('SBLOCCATE')}
+                </span>
+              </div>
+
+              <div className="league-current-summary">
+                <div className={`league-current-mark league-${currentLeague.theme}`}>
+                  <LeagueEmblem theme={currentLeague.theme} short={currentLeague.short} size={39} />
+                </div>
+                <div className="league-current-copy">
+                  <span>{t('LEGA ATTUALE')}</span>
+                  <strong>{t(currentLeague.title)}</strong>
+                  <small>
+                    {currentLeague.nextTitle
+                      ? `${formatNumber(currentLeague.remaining)} KG ${t('AL PROSSIMO LIVELLO')} · ${t(currentLeague.nextTitle).toUpperCase()}`
+                      : t('LIVELLO MASSIMO RAGGIUNTO')}
+                  </small>
+                </div>
+                <div className="league-current-volume">
+                  <strong>{formatNumber(totalVolume)}</strong>
+                  <span>{t('KG MOVIMENTATI')}</span>
+                </div>
+              </div>
+
+              <div className="league-progress-track">
+                <div className="league-progress-fill" style={{ width: `${currentLeague.progress}%` }} />
+              </div>
+
+              <div className="league-grid">
+                {leagueStages.map((league) => {
+                  const unlocked = totalVolume >= league.minimum;
+                  const isCurrent = currentLeague.id === league.id;
+                  return (
+                    <div
+                      key={league.id}
+                      className={`league-option ${unlocked ? 'unlocked' : 'locked'} league-${league.theme} ${isCurrent ? 'current' : ''}`}
+                    >
+                      <span className="league-stage-mark">
+                        {unlocked
+                          ? <LeagueEmblem theme={league.theme} short={league.short} size={32} />
+                          : <span className="league-lock" aria-label={t('Bloccata')}>🔒</span>}
+                      </span>
+                      <strong>{t(league.title)}</strong>
+                      <small>
+                        {isCurrent
+                          ? t('LEGA ATTUALE')
+                          : unlocked
+                            ? t('SBLOCCATA')
+                            : `${formatNumber(league.minimum)} KG`}
+                      </small>
+                    </div>
+                  );
+                })}
               </div>
             </section>
           </div>
@@ -2264,48 +2568,42 @@ function Dashboard({
           <div className="workout-page persona-page">
             <div className="page-heading">
               <div>
-                <div className="eyebrow">YOUR PERSONAL PROFILE</div>
-                <h1>
-                  Persona<span>.</span>
+                <div className="eyebrow">{t("YOUR PERSONAL PROFILE")}</div>
+                <h1>{t("Persona")}<span>.</span>
                 </h1>
-                <p>
-                  I tuoi dati, il tuo percorso, i tuoi obiettivi.
-                </p>
+                <p>{t("I tuoi dati, il tuo percorso, i tuoi obiettivi.")}</p>
               </div>
               <div className="persona-status">
-                <span className="status-dot" />
-                PROFILO ACCOUNT
-              </div>
+                <span className="status-dot" />{t("PROFILO ACCOUNT")}</div>
             </div>
 
             <section className="persona-identity">
               <div className="persona-avatar">
                 <img
                   src={`/avatars/${currentAvatar.id}.webp`}
-                  alt={`Avatar ${currentAvatar.name}`}
+                  alt={`Avatar ${t(currentAvatar.name)}`}
                 />
-                <span className="persona-avatar-level">
-                  LEVEL {rank.level}
+                <span className="persona-avatar-level">{t("LEVEL")}{' '}{rank.level}
                 </span>
               </div>
 
               <div className="persona-identity-info">
-                <span className="form-index">OVERGEAR MEMBER</span>
+                <span className="form-index">{t("OVERGEAR MEMBER")}</span>
                 <h2>@{username || 'account'}</h2>
                 <p>
                   {equippedBadge
-                    ? `BADGE EQUIPAGGIATO · ${equippedBadge.name.toUpperCase()}`
-                    : 'NESSUN BADGE EQUIPAGGIATO'}
+                    ? `${t('BADGE EQUIPAGGIATO')} · ${t(equippedBadge.name).toUpperCase()}`
+                    : t('NESSUN BADGE EQUIPAGGIATO')}
                 </p>
               </div>
 
               <div className="persona-rank">
-                <span>RANGO ATTUALE</span>
-                <strong>{rank.name.toUpperCase()}</strong>
+                <span>{t("RANGO ATTUALE")}</span>
+                <strong>{t(rank.name).toUpperCase()}</strong>
                 <small>
                   {rank.nextName
-                    ? `${rank.remaining} sessioni al prossimo livello`
-                    : 'Livello massimo'}
+                    ? `${rank.remaining} ${t('sessioni al prossimo livello')}`
+                    : t('Livello massimo')}
                 </small>
               </div>
             </section>
@@ -2313,16 +2611,12 @@ function Dashboard({
             <section className="persona-section avatar-collection-section">
               <div className="persona-section-heading avatar-collection-heading">
                 <div>
-                  <span className="form-index">01 / AVATAR COLLECTION</span>
-                  <h2>La tua collezione</h2>
-                  <p>
-                    Seleziona un avatar sbloccato. Gli altri restano visibili e
-                    si aprono man mano che registri nuovi allenamenti.
-                  </p>
+                  <span className="form-index">{t("01 / AVATAR COLLECTION")}</span>
+                  <h2>{t("La tua collezione")}</h2>
+                  <p>{t("Seleziona un avatar sbloccato. Gli altri restano visibili e si aprono man mano che registri nuovi allenamenti.")}</p>
                 </div>
                 <span className="badge-counter">
-                  {unlockedAvatarCount}/{AVATAR_CATALOG.length} SBLOCCATI
-                </span>
+                  {unlockedAvatarCount}/{AVATAR_CATALOG.length}{' '}{t("SBLOCCATI")}</span>
               </div>
 
               <div className="avatar-current-summary">
@@ -2331,19 +2625,19 @@ function Dashboard({
                   alt=""
                 />
                 <div>
-                  <span>AVATAR EQUIPAGGIATO</span>
-                  <strong>{currentAvatar.name}</strong>
+                  <span>{t("AVATAR EQUIPAGGIATO")}</span>
+                  <strong>{t(currentAvatar.name)}</strong>
                   <small>
-                    {workouts.length} sessioni registrate · prossimo sblocco:{' '}
-                    {AVATAR_CATALOG.find((avatar) => workouts.length < avatar.minimum)?.name ?? 'completati tutti'}
+                    {workouts.length}{' '}{t("sessioni registrate · prossimo sblocco:")}{' '}
+                    {t(AVATAR_CATALOG.find((avatar) => workouts.length < avatar.minimum)?.name ?? 'completati tutti')}
                   </small>
                 </div>
-                <span className="avatar-current-tag">IN USO</span>
+                <span className="avatar-current-tag">{t("IN USO")}</span>
               </div>
 
               {avatarMessage && (
                 <div className={`persona-message ${avatarMessage.startsWith('Errore') ? 'error' : ''}`}>
-                  {avatarMessage}
+                  {t(avatarMessage)}
                 </div>
               )}
 
@@ -2361,8 +2655,11 @@ function Dashboard({
                       onClick={() => void equipAvatar(avatar.id)}
                       aria-label={
                         unlocked
-                          ? `Seleziona avatar ${avatar.name}`
-                          : `${avatar.name}, bloccato: richiede ${avatar.minimum} allenamenti`
+                          ? t('Seleziona avatar {{name}}', { name: t(avatar.name) })
+                          : t('{{name}}, bloccato: richiede {{count}} allenamenti', {
+                              name: t(avatar.name),
+                              count: avatar.minimum,
+                            })
                       }
                     >
                       <span className="avatar-art">
@@ -2374,13 +2671,13 @@ function Dashboard({
                         {!unlocked && <span className="avatar-lock">🔒</span>}
                         {selected && <span className="avatar-selected-mark">✓</span>}
                       </span>
-                      <strong>{avatar.name}</strong>
+                      <strong>{t(avatar.name)}</strong>
                       <small>
                         {selected
-                          ? 'EQUIPAGGIATO'
+                          ? t('EQUIPAGGIATO')
                           : unlocked
-                            ? 'SBLOCCATO'
-                            : `${avatar.minimum} SESSIONI`}
+                            ? t('SBLOCCATO')
+                            : `${avatar.minimum} ${t('SESSIONI')}`}
                       </small>
                     </button>
                   );
@@ -2391,23 +2688,21 @@ function Dashboard({
             <section className="persona-section">
               <div className="persona-section-heading">
                 <div>
-                  <span className="form-index">02 / PERSONAL DATA</span>
-                  <h2>Informazioni personali</h2>
-                  <p>
-                    Inserisci i dati che descrivono la tua situazione attuale.
-                  </p>
+                  <span className="form-index">{t("03 / PERSONAL DATA")}</span>
+                  <h2>{t("Informazioni personali")}</h2>
+                  <p>{t("Inserisci i dati che descrivono la tua situazione attuale.")}</p>
                 </div>
               </div>
 
               <form className="persona-form" onSubmit={savePersona}>
                 <div className="persona-fields-grid">
                   <label className="field">
-                    <span>ALTEZZA · CM</span>
+                    <span>{t("ALTEZZA · CM")}</span>
                     <input
                       type="number"
                       min="100"
                       max="250"
-                      placeholder="Es. 185"
+                      placeholder={t('Es. 185')}
                       value={persona.heightCm ?? ''}
                       onChange={(event) =>
                         setPersona((current) => ({
@@ -2422,12 +2717,12 @@ function Dashboard({
                   </label>
 
                   <label className="field">
-                    <span>ETÀ</span>
+                    <span>{t("ETÀ")}</span>
                     <input
                       type="number"
                       min="14"
                       max="100"
-                      placeholder="Es. 22"
+                      placeholder={t('Es. 22')}
                       value={persona.age ?? ''}
                       onChange={(event) =>
                         setPersona((current) => ({
@@ -2442,7 +2737,7 @@ function Dashboard({
                   </label>
 
                   <label className="field">
-                    <span>SESSO</span>
+                    <span>{t("SESSO")}</span>
                     <select
                       value={persona.sex}
                       onChange={(event) =>
@@ -2452,20 +2747,20 @@ function Dashboard({
                         }))
                       }
                     >
-                      <option value="">Seleziona</option>
-                      <option value="Maschio">Maschio</option>
-                      <option value="Femmina">Femmina</option>
+                      <option value="">{t("Seleziona")}</option>
+                      <option value="Maschio">{t("Maschio")}</option>
+                      <option value="Femmina">{t("Femmina")}</option>
                     </select>
                   </label>
 
                   <label className="field">
-                    <span>PESO ATTUALE · KG</span>
+                    <span>{t("PESO ATTUALE · KG")}</span>
                     <input
                       type="number"
                       min="20"
                       max="350"
                       step="0.1"
-                      placeholder="Es. 85"
+                      placeholder={t('Es. 85')}
                       value={persona.weightKg ?? ''}
                       onChange={(event) =>
                         setPersona((current) => ({
@@ -2480,13 +2775,13 @@ function Dashboard({
                   </label>
 
                   <label className="field">
-                    <span>GRASSO CORPOREO · %</span>
+                    <span>{t("GRASSO CORPOREO · %")}</span>
                     <input
                       type="number"
                       min="1"
                       max="70"
                       step="0.1"
-                      placeholder="Facoltativo"
+                      placeholder={t('Facoltativo')}
                       value={persona.bodyFat ?? ''}
                       onChange={(event) =>
                         setPersona((current) => ({
@@ -2498,7 +2793,7 @@ function Dashboard({
                         }))
                       }
                     />
-                    <small>Dato facoltativo.</small>
+                    <small>{t("Dato facoltativo.")}</small>
                   </label>
                 </div>
 
@@ -2506,23 +2801,21 @@ function Dashboard({
 
                 <div className="persona-section-heading">
                   <div>
-                    <span className="form-index">03 / TRAINING HABITS</span>
-                    <h2>Attività e allenamento</h2>
-                    <p>
-                      Indica la tua frequenza abituale e la durata media.
-                    </p>
+                    <span className="form-index">{t("04 / TRAINING HABITS")}</span>
+                    <h2>{t("Attività e allenamento")}</h2>
+                    <p>{t("Indica la tua frequenza abituale e la durata media.")}</p>
                   </div>
                 </div>
 
                 <div className="persona-fields-grid">
                   <label className="field">
-                    <span>GIORNI IN PALESTRA · SETTIMANA</span>
+                    <span>{t("GIORNI IN PALESTRA · SETTIMANA")}</span>
                     <input
                       type="number"
                       min="0"
                       max="7"
                       step="1"
-                      placeholder="Es. 3"
+                      placeholder={t('Es. 3')}
                       value={persona.trainingDays ?? ''}
                       onChange={(event) =>
                         setPersona((current) => ({
@@ -2537,13 +2830,13 @@ function Dashboard({
                   </label>
 
                   <label className="field">
-                    <span>ORE PER ALLENAMENTO</span>
+                    <span>{t("ORE PER ALLENAMENTO")}</span>
                     <input
                       type="number"
                       min="0"
                       max="12"
                       step="0.5"
-                      placeholder="Es. 1.5"
+                      placeholder={t('Es. 1.5')}
                       value={persona.trainingHours ?? ''}
                       onChange={(event) =>
                         setPersona((current) => ({
@@ -2562,11 +2855,9 @@ function Dashboard({
 
                 <div className="persona-section-heading">
                   <div>
-                    <span className="form-index">04 / YOUR OBJECTIVE</span>
-                    <h2>Obiettivo principale</h2>
-                    <p>
-                      Seleziona il risultato che vuoi perseguire.
-                    </p>
+                    <span className="form-index">{t("05 / YOUR OBJECTIVE")}</span>
+                    <h2>{t("Obiettivo principale")}</h2>
+                    <p>{t("Seleziona il risultato che vuoi perseguire.")}</p>
                   </div>
                 </div>
 
@@ -2592,7 +2883,7 @@ function Dashboard({
                       <span className="persona-goal-check">
                         {persona.goal === goal ? '✓' : ''}
                       </span>
-                      <strong>{goalLabels[goal]}</strong>
+                      <strong>{t(goalLabels[goal])}</strong>
                       <small>
                         {goal === 'ipertrofia'
                           ? 'Aumentare la massa muscolare'
@@ -2607,21 +2898,19 @@ function Dashboard({
                 </div>
 
                 <div className="persona-save-row">
-                  <span>
-                    I dati vengono associati al tuo account Overgear.
-                  </span>
+                  <span>{t("I dati vengono associati al tuo account Overgear.")}</span>
                   <button
                     type="submit"
                     className="primary-button"
                     disabled={savingPersona}
                   >
-                    {savingPersona ? 'SALVATAGGIO...' : 'SALVA PROFILO'}
+                    {savingPersona ? t('SALVATAGGIO...') : t('SALVA PROFILO')}
                     <span>↗</span>
                   </button>
                 </div>
 
                 {personaMessage && (
-                  <div className="persona-message">{personaMessage}</div>
+                  <div className="persona-message">{t(personaMessage)}</div>
                 )}
               </form>
             </section>
@@ -2629,70 +2918,59 @@ function Dashboard({
             <section className="persona-section">
               <div className="persona-section-heading">
                 <div>
-                  <span className="form-index">05 / PERSONAL ANALYSIS</span>
-                  <h2>La tua situazione</h2>
-                  <p>
-                    Un riepilogo basato sui dati inseriti e sugli allenamenti
-                    effettivamente registrati.
-                  </p>
+                  <span className="form-index">{t("06 / PERSONAL ANALYSIS")}</span>
+                  <h2>{t("La tua situazione")}</h2>
+                  <p>{t("Un riepilogo basato sui dati inseriti e sugli allenamenti effettivamente registrati.")}</p>
                 </div>
               </div>
 
               <div className="persona-analysis-grid">
                 <div className="persona-analysis-card">
-                  <span className="persona-analysis-label">
-                    FREQUENZA REGISTRATA
-                  </span>
+                  <span className="persona-analysis-label">{t("FREQUENZA REGISTRATA")}</span>
                   <strong>
                     {loadingWorkouts
                       ? '—'
                       : `${formatNumber(averageWeeklyWorkouts)} / settimana`}
                   </strong>
-                  <p>Media delle ultime quattro settimane.</p>
+                  <p>{t("Media delle ultime quattro settimane.")}</p>
                 </div>
 
                 <div className="persona-analysis-card">
-                  <span className="persona-analysis-label">
-                    OBIETTIVO IMPOSTATO
-                  </span>
+                  <span className="persona-analysis-label">{t("OBIETTIVO IMPOSTATO")}</span>
                   <strong>
-                    {persona.goal ? goalLabels[persona.goal] : 'Non impostato'}
+                    {persona.goal ? t(goalLabels[persona.goal]) : t('Non impostato')}
                   </strong>
-                  <p>Il risultato che hai selezionato.</p>
+                  <p>{t("Il risultato che hai selezionato.")}</p>
                 </div>
 
                 <div className="persona-analysis-card">
-                  <span className="persona-analysis-label">
-                    SESSIONI TOTALI
-                  </span>
+                  <span className="persona-analysis-label">{t("SESSIONI TOTALI")}</span>
                   <strong>{loadingWorkouts ? '—' : workouts.length}</strong>
-                  <p>Allenamenti presenti nel tuo archivio.</p>
+                  <p>{t("Allenamenti presenti nel tuo archivio.")}</p>
                 </div>
               </div>
 
               <div className="persona-advice">
                 <div className="persona-advice-icon">◎</div>
                 <div>
-                  <span>OVERGEAR INSIGHT</span>
-                  <h3>Indicazione personale</h3>
-                  <p>{personalAdvice}</p>
+                  <span>{t("OVERGEAR INSIGHT")}</span>
+                  <h3>{t("Indicazione personale")}</h3>
+                  <p>{t(personalAdvice)}</p>
                 </div>
               </div>
 
               <div className="persona-next-goal">
                 <div>
-                  <span className="form-index">NEXT MILESTONE</span>
+                  <span className="form-index">{t("NEXT MILESTONE")}</span>
                   <h3>
                     {rank.nextName
-                      ? `Raggiungi il rango ${rank.nextName}`
-                      : 'Hai raggiunto il rango massimo'}
+                      ? `${t('Raggiungi il rango')} ${t(rank.nextName)}`
+                      : t('Hai raggiunto il rango massimo')}
                   </h3>
                   <p>
                     {rank.nextName
-                      ? `Ti mancano ${rank.remaining} ${
-                          rank.remaining === 1 ? 'sessione' : 'sessioni'
-                        } registrate.`
-                      : 'Continua a registrare i tuoi allenamenti.'}
+                      ? t('Ti mancano {{count}} sessioni registrate.', { count: rank.remaining })
+                      : t('Continua a registrare i tuoi allenamenti.')}
                   </p>
                 </div>
                 <div className="persona-next-number">
@@ -2704,27 +2982,23 @@ function Dashboard({
             <section className="persona-section">
               <div className="persona-section-heading">
                 <div>
-                  <span className="form-index">06 / ACHIEVEMENTS</span>
-                  <h2>Badge e riconoscimenti</h2>
-                  <p>
-                    Sblocca i badge attraverso i tuoi allenamenti. Puoi
-                    equipaggiarne uno alla volta.
-                  </p>
+                  <span className="form-index">{t("07 / ACHIEVEMENTS")}</span>
+                  <h2>{t("Badge e riconoscimenti")}</h2>
+                  <p>{t("Sblocca i badge attraverso i tuoi allenamenti. Puoi equipaggiarne uno alla volta.")}</p>
                 </div>
                 <span className="badge-counter">
                   {badges.filter((badge) => badge.unlocked).length}/
-                  {badges.length} SBLOCCATI
-                </span>
+                  {badges.length}{' '}{t("SBLOCCATI")}</span>
               </div>
 
               {equippedBadge && (
                 <div className="equipped-badge">
                   <div className="equipped-badge-symbol">✦</div>
                   <div>
-                    <span>BADGE ATTUALMENTE EQUIPAGGIATO</span>
-                    <strong>{equippedBadge.name}</strong>
+                    <span>{t("BADGE ATTUALMENTE EQUIPAGGIATO")}</span>
+                    <strong>{t(equippedBadge.name)}</strong>
                   </div>
-                  <span className="equipped-label">EQUIPPED</span>
+                  <span className="equipped-label">{t("EQUIPPED")}</span>
                 </div>
               )}
 
@@ -2744,11 +3018,11 @@ function Dashboard({
                       </div>
                       <div className="persona-badge-content">
                         <span className="persona-badge-state">
-                          {badge.unlocked ? 'SBLOCCATO' : 'BLOCCATO'}
+                          {badge.unlocked ? t('SBLOCCATO') : t('BLOCCATO')}
                         </span>
-                        <h3>{badge.name}</h3>
-                        <p>{badge.description}</p>
-                        <small>{badge.requirement}</small>
+                        <h3>{t(badge.name)}</h3>
+                        <p>{t(badge.description)}</p>
+                        <small>{t(badge.requirement)}</small>
                       </div>
 
                       {badge.unlocked ? (
@@ -2758,10 +3032,10 @@ function Dashboard({
                           disabled={savingPersona || isEquipped}
                           onClick={() => void equipBadge(badge.id)}
                         >
-                          {isEquipped ? 'EQUIPAGGIATO' : 'EQUIPAGGIA'}
+                          {isEquipped ? t('EQUIPAGGIATO') : t('EQUIPAGGIA')}
                         </button>
                       ) : (
-                        <span className="badge-locked-label">LOCKED</span>
+                        <span className="badge-locked-label">{t("LOCKED")}</span>
                       )}
                     </article>
                   );
@@ -2772,12 +3046,12 @@ function Dashboard({
         )}
 
         {message && activePage !== 'Allenamenti' && (
-          <div className="notice">{message}</div>
+          <div className="notice">{t(message)}</div>
         )}
 
         <footer className="footer">
-          <span>OVERGEAR © 2026</span>
-          <span>ENGINEERED FOR PROGRESS.</span>
+          <span>{t("OVERGEAR © 2026")}</span>
+          <span>{t("ENGINEERED FOR PROGRESS.")}</span>
         </footer>
       </main>
     </div>
