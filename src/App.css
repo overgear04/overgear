@@ -4280,610 +4280,66 @@ button:disabled {
   }
 }
 
-/* ==========================================
-   OVERGEAR MOBILE RESPONSIVE FIX
-========================================== */
 
-.app-shell,
-.sidebar,
-.main-content {
-  min-width: 0;
-}
-
-.app-shell {
-  width: 100%;
-}
-
-.main-content {
-  min-width: 0;
-}
-
-@media (max-width: 700px) {
-  .app-shell {
-    width: 100%;
-    min-width: 0;
-    flex-direction: column;
-    overflow-x: clip;
-  }
-
-  .sidebar {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    flex: 0 0 auto;
-  }
-
-  .navigation {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .nav-item {
-    white-space: nowrap;
-  }
-
-  .main-content {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
-  /* Header disposto su più righe */
-
-  .topbar {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: 10px;
-  }
-
-  .breadcrumb {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .topbar-actions {
-    display: flex;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .language-control {
-    min-width: 0;
-    flex: 0 1 auto;
-  }
-
-  .language-select {
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .account-chip {
-    min-width: 0;
-    max-width: 100%;
-    flex: 1 1 145px;
-  }
-
-  .account-info {
-    min-width: 0;
-  }
-
-  .account-info-line {
-    min-width: 0;
-    flex-wrap: wrap;
-  }
-
-  .status {
-    min-width: 0;
-    flex: 0 1 auto;
-  }
-
-  .signout-button {
-    flex: 0 0 auto;
-  }
-
-  /* Contenitori principali */
-
-  .dashboard,
-  .workout-page {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .page-heading,
-  .page-heading > div {
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .page-heading h1 {
-    max-width: 100%;
-    font-size: clamp(42px, 12vw, 53px);
-    overflow-wrap: anywhere;
-  }
-
-  .stats-grid,
-  .exercise-library-layout {
-    min-width: 0;
-  }
-
-  .stats-grid > *,
-  .exercise-library-layout > *,
-  .workout-form,
-  .workout-history,
-  .draft-exercise,
-  .workout-history-card {
-    min-width: 0;
-    max-width: 100%;
-  }
-
-  .form-section-heading,
-  .history-heading,
-  .draft-exercise-header,
-  .history-card-top {
-    flex-wrap: wrap;
-  }
-
-  .history-exercises > div,
-  .history-exercise-heading > span {
-    overflow-wrap: anywhere;
-  }
-
-  .exercise-detail-panel,
-  .exercise-results-panel {
-    min-width: 0;
-  }
-
-  .exercise-anatomy svg {
-    max-width: 100%;
-  }
-}
-
-@media (max-width: 380px) {
-  .topbar {
-    padding: 8px;
-  }
-
-  .topbar-actions {
-    gap: 6px;
-  }
-
-  .account-chip {
-    flex-basis: 125px;
-  }
-
-  .account-info strong {
-    max-width: 65px;
-  }
-
-  .dashboard,
-  .workout-page {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-
-  .page-heading h1 {
-    font-size: clamp(38px, 13vw, 48px);
-  }
+/* OVERGEAR PERSONAL EXERCISES + PERFORMANCE */
+.workout-heading-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; flex-wrap:wrap; }
+.active-plan-card { display:flex; align-items:center; justify-content:space-between; gap:18px; margin:0 0 18px; padding:20px 22px; border:1px solid rgba(164,255,74,.22); border-radius:5px; background:#111816; }
+.active-plan-card h2 { margin:7px 0 5px; color:#eef1ee; font-size:19px; }
+.active-plan-card p { margin:0; color:#89928f; font-size:11px; }
+.personal-exercise-suggestions { margin:16px 0 20px; padding:14px; border:1px solid rgba(164,255,74,.12); border-radius:8px; background:rgba(164,255,74,.025); }
+.personal-exercise-chip-list { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+.personal-exercise-chip-list button, .personal-exercise-autocomplete button { border:1px solid #35403a; border-radius:20px; padding:7px 11px; background:#121917; color:#dce5dc; font-size:10px; cursor:pointer; }
+.personal-exercise-chip-list button:hover:not(:disabled), .personal-exercise-autocomplete button:hover { border-color:#a4ff4a; color:#a4ff4a; }
+.personal-exercise-chip-list button:disabled { opacity:.45; cursor:default; }
+.personal-exercise-autocomplete { display:flex; flex-direction:column; gap:4px; margin-top:7px; padding:7px; border:1px solid #303839; border-radius:6px; background:#101515; }
+.personal-exercise-autocomplete button { border-radius:4px; text-align:left; }
+.exercise-progress-mini { margin-top:20px; padding:15px; border:1px solid rgba(164,255,74,.15); border-radius:10px; background:rgba(164,255,74,.025); }
+.exercise-progress-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.exercise-progress-heading span { color:#89928f; font-size:9px; letter-spacing:1.1px; }
+.exercise-progress-heading h4 { margin:5px 0 0; color:#e7ece8; font-size:13px; }
+.exercise-progress-heading > strong { font-size:17px; }
+.exercise-progress-chart { display:block; width:100%; height:auto; margin:12px 0; }
+.exercise-progress-empty { padding:14px 0; color:#89928f; font-size:10px; line-height:1.5; }
+.exercise-progress-footer { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.exercise-progress-footer > div { display:flex; min-width:0; flex-direction:column; gap:5px; }
+.exercise-progress-footer span { color:#89928f; font-size:9px; }
+.exercise-progress-footer strong { color:#e6ece7; font-size:11px; overflow-wrap:anywhere; }
+.exercise-progress-advice { margin:12px 0 6px; color:#d5ddd7; font-size:11px; line-height:1.55; }
+.exercise-progress-advice strong { color:#a4ff4a; }
+.exercise-progress-mini > small { color:#77827c; font-size:9px; line-height:1.45; }
+@media (max-width:760px) {
+ .workout-heading-actions { width:100%; justify-content:flex-start; }
+ .workout-heading-actions > button { flex:1; }
+ .active-plan-card { align-items:flex-start; flex-direction:column; }
+ .active-plan-card > button { width:100%; }
+ .exercise-progress-footer { grid-template-columns:1fr 1fr; }
 }
 
 
-/* OVERGEAR WEEKLY PLAN BUILDER */
-.workout-heading-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
+/* OVERGEAR WEEKLY PLAN BUILDER · PERSONAL EXERCISES + PROGRESS */
+.plan-personal-exercise-add { margin:12px 0 15px; padding:13px; border:1px solid rgba(164,255,74,.14); border-radius:5px; background:rgba(164,255,74,.025); }
+.plan-personal-exercise-add p { margin:5px 0 10px; color:#89928f; font-size:10px; line-height:1.5; }
+.plan-personal-suggestions { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:9px; }
+.plan-personal-suggestions button { padding:6px 9px; border:1px solid #35403a; border-radius:20px; background:#111816; color:#dce5dc; font-size:9px; cursor:pointer; }
+.plan-personal-suggestions button:hover { border-color:#a4ff4a; color:#a4ff4a; }
+.plan-personal-suggestions small { margin-left:4px; color:#89928f; }
+.plan-personal-input-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(100px,.35fr) auto; gap:8px; }
+.plan-personal-input-row input,.plan-personal-input-row select { width:100%; min-width:0; min-height:36px; padding:0 9px; border:1px solid #303839; border-radius:3px; background:#121819; color:#e9eeea; font:inherit; font-size:10px; color-scheme:dark; }
+.plan-personal-input-row button { white-space:nowrap; }
+.plan-exercise-progress { grid-column:1 / -1; margin:0 0 12px; padding:12px 14px; border:1px solid rgba(164,255,74,.12); border-radius:5px; background:rgba(164,255,74,.02); }
+.plan-progress-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.plan-progress-heading span { color:#89928f; font-size:8px; letter-spacing:1px; }
+.plan-progress-heading strong { font-size:15px; }
+.plan-exercise-progress svg { display:block; width:100%; max-height:105px; margin:4px 0; }
+.plan-progress-empty { margin:8px 0; color:#89928f; font-size:9px; }
+.plan-progress-advice { margin:5px 0; color:#cdd5cf; font-size:10px; line-height:1.5; }
+.plan-progress-advice strong { color:#a4ff4a; }
+.plan-exercise-progress > small { color:#77827c; font-size:8px; }
+@media (max-width:760px) {
+ .plan-personal-input-row { grid-template-columns:1fr 1fr; }
+ .plan-personal-input-row input { grid-column:1 / -1; }
+ .plan-personal-input-row button { width:100%; }
 }
 
-.active-plan-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  margin: 0 0 18px;
-  padding: 22px 25px;
-  border: 1px solid #3b4b36;
-  border-radius: 5px;
-  background: #111816;
-}
-
-.active-plan-card h2 {
-  margin: 7px 0 5px;
-  color: #eef1ee;
-  font-size: 19px;
-}
-
-.active-plan-card p,
-.plan-intro {
-  margin: 0;
-  color: #89928f;
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.plan-builder { margin-bottom: 24px; }
-.plan-builder > .form-section-heading { align-items: flex-start; }
-.plan-builder .form-section-heading h2 { font-size: 24px; }
-.plan-section {
-  margin-top: 25px;
-  padding-top: 23px;
-  border-top: 1px solid #252c2e;
-}
-.plan-section-title {
-  display: flex;
-  align-items: flex-start;
-  gap: 13px;
-  margin-bottom: 17px;
-}
-.plan-section-title > span {
-  display: inline-flex;
-  width: 27px;
-  height: 27px;
-  flex: 0 0 27px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #536345;
-  border-radius: 3px;
-  color: #a4ff4a;
-  font-size: 10px;
-  font-weight: 800;
-}
-.plan-section-title h3 { margin: 0 0 5px; color: #edf0ed; font-size: 15px; }
-.plan-section-title p { margin: 0; color: #7f8984; font-size: 10px; line-height: 1.5; }
-.plan-frequency-grid,
-.plan-experience-options {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.plan-frequency-option,
-.plan-experience-option {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 7px;
-  padding: 15px;
-  border: 1px solid #303839;
-  border-radius: 4px;
-  background: #0c1011;
-  color: #eef1ee;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color .18s ease, background .18s ease;
-}
-.plan-frequency-option.selected,
-.plan-experience-option.selected {
-  border-color: #a4ff4a;
-  background: #151d13;
-}
-.plan-frequency-option strong { color: #a4ff4a; font-family: 'Barlow Condensed', sans-serif; font-size: 29px; line-height: 1; }
-.plan-frequency-option span,
-.plan-experience-option span { color: #89928f; font-size: 10px; line-height: 1.5; }
-.plan-experience-option strong { font-size: 12px; }
-.plan-readonly-value {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  padding: 0 14px;
-  border: 1px solid #3b4b36;
-  border-radius: 3px;
-  background: #111816;
-  color: #a4ff4a;
-  font-size: 12px;
-  font-weight: 700;
-}
-.plan-missing-goal {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  color: #f0c477;
-  font-size: 11px;
-}
-.plan-select-field { max-width: 460px; }
-.plan-check-grid,
-.plan-exclusion-results {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-.plan-exclusion-results {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 10px;
-  padding: 12px;
-  border: 1px solid #303839;
-  background: #0c1011;
-}
-.plan-check-option {
-  display: flex;
-  min-width: 0;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px 11px;
-  border: 1px solid #303839;
-  border-radius: 3px;
-  background: #0c1011;
-  color: #c4cbc6;
-  font-size: 10px;
-  line-height: 1.45;
-  cursor: pointer;
-}
-.plan-check-option input { margin: 1px 0 0; accent-color: #a4ff4a; }
-.plan-check-option small { display: block; margin-top: 3px; color: #77827c; font-size: 9px; }
-.plan-notes-field { margin-top: 16px; }
-.plan-notes-field textarea {
-  width: 100%;
-  min-height: 65px;
-  padding: 11px 13px;
-  border: 1px solid #303839;
-  border-radius: 3px;
-  outline: none;
-  background: #0b0f10;
-  color: #eef1ee;
-  font: inherit;
-  font-size: 11px;
-  resize: vertical;
-}
-.plan-notes-field textarea:focus { border-color: #a4ff4a; }
-.plan-help-text { margin: 8px 0 0; color: #77827c; font-size: 9px; line-height: 1.5; }
-.plan-generate-row,
-.plan-save-row,
-.plan-preview-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  margin-top: 25px;
-  padding-top: 20px;
-  border-top: 1px solid #252c2e;
-}
-.plan-generate-row > span,
-.plan-save-row > span { color: #7f8984; font-size: 10px; line-height: 1.5; }
-.plan-preview { margin-top: 30px; padding-top: 25px; border-top: 1px solid #3b4b36; }
-.plan-preview-heading { margin-top: 0; padding-top: 0; border-top: 0; }
-.plan-preview-heading h2 { margin: 7px 0 5px; color: #f0f3f0; font-size: 22px; }
-.plan-preview-heading p { margin: 0; color: #89928f; font-size: 10px; }
-.plan-warning {
-  margin: 15px 0;
-  padding: 12px;
-  border: 1px solid #705e38;
-  background: #1c1911;
-  color: #e7c889;
-  font-size: 10px;
-  line-height: 1.5;
-}
-.plan-session-card {
-  margin-top: 15px;
-  padding: 16px;
-  border: 1px solid #303839;
-  border-radius: 4px;
-  background: #0c1011;
-}
-.plan-session-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 9px;
-}
-.plan-session-heading h3 { margin: 0; color: #a4ff4a; font-size: 13px; }
-.plan-session-heading span { color: #7f8984; font-size: 9px; }
-.plan-exercise-row {
-  display: grid;
-  grid-template-columns: minmax(160px, 1.4fr) minmax(180px, 1.5fr) 65px 75px 26px;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 0;
-  border-top: 1px solid #222a2b;
-}
-.plan-exercise-main { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.plan-exercise-main strong { color: #e9eeea; font-size: 11px; line-height: 1.4; }
-.plan-exercise-main small { color: #7e8982; font-size: 9px; }
-.plan-alternative-field,
-.plan-sets-field { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
-.plan-alternative-field > span,
-.plan-sets-field > span { color: #77827c; font-size: 8px; font-weight: 700; letter-spacing: .7px; }
-.plan-alternative-field select,
-.plan-sets-field input {
-  width: 100%;
-  min-height: 34px;
-  min-width: 0;
-  padding: 0 7px;
-  border: 1px solid #303839;
-  border-radius: 3px;
-  outline: none;
-  background: #121819;
-  color: #e9eeea;
-  font: inherit;
-  font-size: 9px;
-  color-scheme: dark;
-}
-.plan-alternative-field select:focus,
-.plan-sets-field input:focus { border-color: #a4ff4a; }
-.plan-rep-range { color: #b7c0ba; font-size: 10px; text-align: center; white-space: nowrap; }
-.plan-rep-range small { display: block; margin-top: 3px; color: #7f8984; font-size: 8px; }
-.plan-remove-exercise { width: 25px; height: 27px; border: 0; background: transparent; color: #87918b; font-size: 19px; }
-.plan-remove-exercise:hover { color: #ff7777; }
-.plan-empty-session { color: #e7c889; font-size: 10px; }
-.plan-error { margin-top: 15px; }
-.plan-save-row { margin-top: 20px; }
-
-@media (max-width: 760px) {
-  .workout-heading-actions { width: 100%; justify-content: flex-start; }
-  .workout-heading-actions > button { flex: 1; }
-  .active-plan-card { align-items: flex-start; flex-direction: column; padding: 17px; }
-  .active-plan-card > button { width: 100%; }
-  .plan-frequency-grid,
-  .plan-experience-options { grid-template-columns: 1fr; }
-  .plan-check-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .plan-exclusion-results { grid-template-columns: 1fr; }
-  .plan-generate-row,
-  .plan-save-row,
-  .plan-preview-heading { align-items: stretch; flex-direction: column; }
-  .plan-generate-row > button,
-  .plan-save-row > button,
-  .plan-preview-heading > button { width: 100%; justify-content: center; }
-  .plan-exercise-row { grid-template-columns: minmax(0, 1fr) 65px 60px 25px; gap: 7px; }
-  .plan-exercise-main { grid-column: 1 / -1; }
-  .plan-alternative-field { grid-column: 1 / 2; }
-  .plan-rep-range { font-size: 9px; }
-}
-
-/* OVERGEAR SCIENTIFIC HYPERTROPHY EVIDENCE */
-.plan-science-note {
-  margin-top: 22px;
-  padding: 17px 18px;
-  border: 1px solid #303b32;
-  border-radius: 4px;
-  background: #0c1110;
-}
-.plan-science-note-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.plan-science-note-heading strong {
-  color: #e9eeea;
-  font-size: 13px;
-}
-.plan-science-note p,
-.plan-research-library > p {
-  margin: 9px 0;
-  color: #929d96;
-  font-size: 10px;
-  line-height: 1.65;
-}
-.plan-science-note > a,
-.plan-study-card > a {
-  display: inline-block;
-  margin: 5px 12px 0 0;
-  color: #a4ff4a;
-  font-size: 10px;
-  font-weight: 700;
-  text-decoration: none;
-}
-.plan-science-note > a:hover,
-.plan-study-card > a:hover { text-decoration: underline; }
-.plan-exercise-evidence {
-  margin-top: 5px;
-  min-width: 0;
-}
-.plan-exercise-evidence summary,
-.plan-research-library > summary,
-.plan-day-explanation summary {
-  color: #a4ff4a;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .35px;
-  cursor: pointer;
-  line-height: 1.5;
-}
-.plan-exercise-evidence summary:hover,
-.plan-research-library > summary:hover,
-.plan-day-explanation summary:hover { color: #c3ff8a; }
-.plan-study-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  margin-top: 10px;
-  padding: 12px;
-  border: 1px solid #293330;
-  border-radius: 3px;
-  background: #101716;
-}
-.plan-study-card > span {
-  color: #a4ff4a;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: .7px;
-  text-transform: uppercase;
-}
-.plan-study-card > strong {
-  color: #e4eae5;
-  font-size: 10px;
-  line-height: 1.5;
-}
-.plan-study-card > p {
-  margin: 0;
-  color: #aeb8b1;
-  font-size: 10px;
-  line-height: 1.6;
-}
-.plan-study-card > small {
-  color: #78857d;
-  font-size: 9px;
-  line-height: 1.55;
-}
-.plan-day-explanation {
-  margin: 12px 0 16px;
-  padding: 13px 15px;
-  border: 1px solid #303b32;
-  border-radius: 4px;
-  background: #0c1110;
-}
-.plan-day-explanation > p {
-  margin: 10px 0 0;
-  color: #aeb8b1;
-  font-size: 10px;
-  line-height: 1.7;
-  white-space: pre-line;
-}
-.plan-research-library {
-  margin-top: 21px;
-  padding-top: 17px;
-  border-top: 1px solid #303839;
-}
-.plan-research-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 9px;
-  margin-top: 13px;
-}
-.plan-research-list .plan-study-card { margin-top: 0; }
-.plan-volume-summary {
-  margin-top: 21px;
-  padding: 17px;
-  border: 1px solid #303839;
-  border-radius: 4px;
-  background: #0c1011;
-}
-.plan-volume-summary .plan-section-title { margin-bottom: 12px; }
-.plan-volume-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-}
-.plan-volume-item {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px;
-  border: 1px solid #283131;
-  border-radius: 3px;
-  background: #111817;
-}
-.plan-volume-item strong { color: #a4ff4a; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; line-height: 1; }
-.plan-volume-item span { color: #e4eae5; font-size: 10px; }
-.plan-volume-item small { color: #77857d; font-size: 8px; }
-.plan-volume-footnote { margin: 12px 0 0; color: #78857d; font-size: 9px; line-height: 1.6; }
-
-@media (max-width: 760px) {
-  .plan-science-note { padding: 14px; }
-  .plan-research-list { grid-template-columns: 1fr; }
-  .plan-day-explanation { padding: 12px; }
-}
+.plan-progress-values { display:flex; justify-content:space-between; gap:10px; color:#89928f; font-size:9px; }
+.plan-progress-values strong { color:#e4ebe5; }

@@ -54,9 +54,17 @@ export type WorkoutPlan = {
   warnings: string[];
 };
 
+export type PersonalExercise = { name: string; muscle: ExerciseGroup; catalogId?: string };
+
+type HistorySet = { weight: number | null; reps: number | null };
+type ExerciseHistoryWorkout = { id: string; date: string; exercises: Array<{ name: string; muscle: string; catalogId?: string; sets: HistorySet[] }> };
+
 type Props = {
   goal: WorkoutGoal | '';
   initialPlan: WorkoutPlan | null;
+  personalExercises: PersonalExercise[];
+  workouts: ExerciseHistoryWorkout[];
+  onRememberExercise: (exercise: PersonalExercise) => Promise<void>;
   onSave: (plan: WorkoutPlan) => Promise<void>;
   onCancel: () => void;
   onGoToPersona: () => void;
@@ -119,7 +127,10 @@ function buildSessionExplanation(
   const exerciseReasons = exercises.map((exercise, index) =>
     `${index + 1}. ${exercise.name}: ${exercise.why ?? getExerciseEvidence(exercise.catalogId, exercise.muscle).rationale}`,
   );
-  return `${sessionName}. ${focusText} La logica della giornata combina ${structure || 'il lavoro dei gruppi selezionati'}.\n\nPerché sono stati scelti questi esercizi:\n${exerciseReasons.join('\n')}`;
+  return `${sessionName}. ${focusText} La logica della giornata combina ${structure || 'il lavoro dei gruppi selezionati'}.
+
+Perché sono stati scelti questi esercizi:
+${exerciseReasons.join('\n')}`;
 }
 
 export function normalizeWorkoutPlan(value: unknown): WorkoutPlan | null {
@@ -151,15 +162,13 @@ export function normalizeWorkoutPlan(value: unknown): WorkoutPlan | null {
         repUnit: exercise.repUnit === 'sec' ? 'sec' as const : 'rip' as const,
         restSeconds: Math.min(300, Math.max(30, Number(exercise.restSeconds) || 90)),
         why: typeof exercise.why === 'string' ? exercise.why.slice(0, 1400) : evidence.rationale,
-        evidenceKind: evidence.kind,
+        ...(catalogId ? { evidenceKind: evidence.kind } : {}),
       }];
     });
     const name = typeof source.name === 'string' ? source.name : `Giorno ${sessionIndex + 1}`;
     return {
       id: typeof source.id === 'string' ? source.id : makeId(`session-${sessionIndex}`),
       name,
-      // Rigenera la spiegazione dal database delle evidenze anche per piani
-      // salvati con la versione precedente del generatore.
       explanation: buildSessionExplanation(
         name,
         normalizedExercises,
@@ -264,8 +273,7 @@ function generatePlan(
         return;
       }
       // La priorità deriva dalla selezione editoriale specifica del gruppo muscolare.
-      // Il tipo di evidenza viene mostrato per trasparenza, non trasformato in un voto:
-      // un esercizio non studiato direttamente non è per questo inferiore.
+      // Il tipo di evidenza viene mostrato per trasparenza, non trasformato in un voto.
       const preferredOrder = GROUP_HYPERTROPHY_GUIDE[group].preferredExerciseIds;
       const preferenceScore = (entry: ExerciseCatalogEntry) => {
         const position = preferredOrder.indexOf(entry.id);
@@ -281,8 +289,6 @@ function generatePlan(
       used.add(chosen.id);
 
       const smallGroup = SMALL_GROUPS.includes(group);
-      // Il mantenimento usa il minimo volume efficace; dimagrimento e ricomposizione
-      // mantengono un lavoro di resistenza adeguato alla conservazione della massa magra.
       const baseSets = goal === 'mantenimento'
         ? 2
         : experience === 'principiante' ? 2 : smallGroup ? 2 : 3;
@@ -302,7 +308,12 @@ function generatePlan(
       });
     });
 
-    return { id: makeId('session'), name: template.name, explanation: buildSessionExplanation(template.name, exercises, focus, isPrioritySession), exercises };
+    return {
+      id: makeId('session'),
+      name: template.name,
+      explanation: buildSessionExplanation(template.name, exercises, focus, isPrioritySession),
+      exercises,
+    };
   });
 
   return {
@@ -326,6 +337,9 @@ export default function WorkoutPlanBuilder({
   onSave,
   onCancel,
   onGoToPersona,
+  personalExercises,
+  workouts,
+  onRememberExercise,
   saving = false,
   saveError = '',
 }: Props) {
@@ -336,6 +350,8 @@ export default function WorkoutPlanBuilder({
   const [unavailableEquipment, setUnavailableEquipment] = useState<string[]>(initialPlan?.unavailableEquipment ?? []);
   const [exclusionNotes, setExclusionNotes] = useState(initialPlan?.exclusionNotes ?? '');
   const [exerciseSearch, setExerciseSearch] = useState('');
+  const [customExerciseNames, setCustomExerciseNames] = useState<Record<string, string>>({});
+  const [customExerciseGroups, setCustomExerciseGroups] = useState<Record<string, ExerciseGroup>>({});
   const [previewPlan, setPreviewPlan] = useState<WorkoutPlan | null>(initialPlan);
   const [localError, setLocalError] = useState('');
 
@@ -362,7 +378,67 @@ export default function WorkoutPlanBuilder({
       .filter((item) => item.sets > 0);
   }, [previewPlan]);
 
-  function toggleValue(values: string[], value: string, update: (next: string[]) => void) {
+  function normalizeName(value: string) {
+  return value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLocaleLowerCase('it');
+}
+
+function personalIdentity(exercise: { name: string; catalogId?: string }) {
+  if (exercise.catalogId) return `catalog:${exercise.catalogId}`;
+  const normalized = normalizeName(exercise.name);
+  const match = EXERCISE_CATALOG.find((entry) => [entry.name, entry.nameEs, entry.nameFr].some((name) => normalizeName(name) === normalized));
+  return match ? `catalog:${match.id}` : `custom:${normalized}`;
+}
+
+function estimate1RM(sets: HistorySet[]) {
+  const valid = sets.filter((set) => set.weight !== null && set.reps !== null && set.weight > 0 && set.reps > 0 && set.reps <= 15);
+  return valid.length ? Math.max(...valid.map((set) => set.weight! * (1 + set.reps! / 30))) : null;
+}
+
+function PlanExerciseProgress({ exercise, workouts }: { exercise: WorkoutPlanExercise; workouts: ExerciseHistoryWorkout[] }) {
+  const identity = personalIdentity(exercise);
+  const points = workouts.map((workout) => {
+    const matching = workout.exercises.filter((item) => personalIdentity(item) === identity);
+    if (!matching.length) return null;
+    const estimate = estimate1RM(matching.flatMap((item) => item.sets));
+    return estimate === null ? null : { date: workout.date, value: estimate };
+  }).filter((point): point is { date: string; value: number } => point !== null).sort((a, b) => a.date.localeCompare(b.date));
+  const enough = points.length >= 2;
+  const previous = enough ? points[points.length - 2].value : null;
+  const latest = enough ? points[points.length - 1].value : null;
+  const variation = previous && latest !== null ? ((latest - previous) / previous) * 100 : null;
+  const up = variation !== null && variation > 2;
+  const down = variation !== null && variation < -2;
+  const accent = up ? '#A4FF4A' : down ? '#ff7777' : '#a9b5b5';
+  const advice = points.length === 0
+    ? 'Non hai ancora registrazioni per questo esercizio. Registra almeno due sessioni con peso e ripetizioni per iniziare a valutare la progressione.'
+    : points.length === 1
+      ? 'Hai un solo punto nello storico: mantieni tecnica e range di ripetizioni costanti. Il confronto sarà disponibile dopo la prossima sessione.'
+      : up
+        ? 'La stima è in aumento. Mantieni la stessa tecnica e aumenta il carico solo dopo aver completato il limite alto delle ripetizioni.'
+        : down
+          ? 'La stima è diminuita rispetto alla sessione precedente. Prima di aumentare il carico, verifica recupero, tecnica e fatica accumulata.'
+          : 'La prestazione è stabile. Cerca una ripetizione in più a parità di carico; aumenta il peso quando raggiungi il limite alto del range.';
+  const min = points.length ? Math.min(...points.map((point) => point.value)) : 0;
+  const max = points.length ? Math.max(...points.map((point) => point.value)) : 0;
+  const range = max - min || 1;
+  const coords = points.map((point, index) => ({ ...point, x: 15 + index / Math.max(1, points.length - 1) * 290, y: 77 - (point.value - min) / range * 52 }));
+  const polyline = coords.map((point) => `${point.x},${point.y}`).join(' ');
+  return <section className="plan-exercise-progress">
+    <div className="plan-progress-heading"><span>ANDAMENTO STORICO</span><strong style={{ color: accent }}>{variation === null ? '—' : `${variation > 0 ? '+' : ''}${variation.toFixed(1).replace('.', ',')}%`}</strong></div>
+    {enough ? <>
+      <svg viewBox="0 0 320 96" role="img" aria-label="Grafico della progressione stimata">
+        <line x1="12" y1="86" x2="308" y2="86" stroke="currentColor" opacity=".15" />
+        <polyline points={polyline} fill="none" stroke={accent} strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" />
+        {coords.map((point, index) => <circle key={`${point.date}-${index}`} cx={point.x} cy={point.y} r="3.5" fill={accent} />)}
+      </svg>
+      <div className="plan-progress-values"><span>Precedente: <strong>{previous!.toFixed(1).replace('.', ',')} kg</strong></span><span>Ultima: <strong>{latest!.toFixed(1).replace('.', ',')} kg</strong></span></div>
+    </> : <p className="plan-progress-empty">{points.length === 0 ? 'Nessuna sessione registrata.' : 'Serve un’altra sessione per confrontare i risultati.'}</p>}
+    <p className="plan-progress-advice"><strong>Consiglio:</strong> {advice}</p>
+    <small>Stima 1RM (Epley) dai set registrati, non un massimale misurato.</small>
+  </section>;
+}
+
+function toggleValue(values: string[], value: string, update: (next: string[]) => void) {
     update(values.includes(value) ? values.filter((item) => item !== value) : [...values, value]);
   }
 
@@ -382,6 +458,33 @@ export default function WorkoutPlanBuilder({
 
   function updatePlanExercise(sessionId: string, exerciseId: string, catalogId: string) {
     if (!previewPlan) return;
+    if (catalogId.startsWith('personal:')) {
+      const name = decodeURIComponent(catalogId.slice('personal:'.length));
+      const saved = personalExercises.find((item) => normalizeName(item.name) === normalizeName(name));
+      if (!saved) return;
+      setPreviewPlan({
+        ...previewPlan,
+        sessions: previewPlan.sessions.map((session) => {
+          if (session.id !== sessionId) return session;
+          const exercises = session.exercises.map((exercise) => {
+            if (exercise.id !== exerciseId) return exercise;
+            const updated: WorkoutPlanExercise = {
+              ...exercise,
+              catalogId: saved.catalogId ?? '',
+              name: saved.name,
+              muscle: saved.muscle,
+              equipment: saved.catalogId ? (EXERCISE_CATALOG.find((entry) => entry.id === saved.catalogId)?.equipment ?? 'Personalizzato') : 'Personalizzato',
+              why: 'Esercizio della libreria personale. La progressione viene valutata usando il tuo storico registrato.',
+            };
+            if (saved.catalogId) updated.evidenceKind = getExerciseEvidence(saved.catalogId, saved.muscle).kind;
+            else delete updated.evidenceKind;
+            return updated;
+          });
+          return { ...session, exercises, explanation: buildSessionExplanation(session.name, exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && exercises.some((item) => item.muscle === previewPlan.focus)) };
+        }),
+      });
+      return;
+    }
     const replacement = EXERCISE_CATALOG.find((entry) => entry.id === catalogId);
     if (!replacement) return;
     const prescription = getRepPrescription(replacement);
@@ -403,9 +506,53 @@ export default function WorkoutPlanBuilder({
           why: evidence.rationale,
           evidenceKind: evidence.kind,
         });
-        return { ...session, exercises, explanation: buildSessionExplanation(session.name, exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && exercises.some((exercise) => exercise.muscle === previewPlan.focus)) };
+        return {
+          ...session,
+          exercises,
+          explanation: buildSessionExplanation(session.name, exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && exercises.some((exercise) => exercise.muscle === previewPlan.focus)),
+        };
       }),
     });
+  }
+
+  async function addPersonalExerciseToSession(sessionId: string, nameValue: string, muscle: ExerciseGroup) {
+    if (!previewPlan) return;
+    const name = nameValue.trim();
+    if (!name) return;
+    const catalogMatch = EXERCISE_CATALOG.find((entry) => [entry.name, entry.nameEs, entry.nameFr].some((candidate) => normalizeName(candidate) === normalizeName(name)));
+    const savedMatch = personalExercises.find((item) => normalizeName(item.name) === normalizeName(name));
+    const finalName = savedMatch?.name ?? catalogMatch?.name ?? name;
+    const finalMuscle = savedMatch?.muscle ?? catalogMatch?.group ?? muscle;
+    const catalogId = savedMatch?.catalogId ?? catalogMatch?.id ?? '';
+    const identity = personalIdentity({ name: finalName, catalogId });
+    const session = previewPlan.sessions.find((item) => item.id === sessionId);
+    if (!session || session.exercises.some((item) => personalIdentity(item) === identity)) {
+      setLocalError('Questo esercizio è già presente nella sessione.');
+      return;
+    }
+    const exercise: WorkoutPlanExercise = {
+      id: makeId('custom-exercise'), catalogId, name: finalName, muscle: finalMuscle,
+      equipment: catalogMatch?.equipment ?? 'Personalizzato', sets: 3,
+      repsMin: 8, repsMax: 12, repUnit: 'rip', restSeconds: 120,
+      why: catalogMatch ? getExerciseEvidence(catalogMatch.id, catalogMatch.group).rationale : 'Esercizio personalizzato aggiunto dalla tua libreria. La progressione sarà valutata con lo storico delle sessioni registrate.',
+      ...(catalogMatch ? { evidenceKind: getExerciseEvidence(catalogMatch.id, catalogMatch.group).kind } : {}),
+    };
+    setPreviewPlan({
+      ...previewPlan,
+      sessions: previewPlan.sessions.map((item) => {
+        if (item.id !== sessionId) return item;
+        const exercises = [...item.exercises, exercise];
+        return { ...item, exercises, explanation: buildSessionExplanation(item.name, exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && exercises.some((entry) => entry.muscle === previewPlan.focus)) };
+      }),
+    });
+    setCustomExerciseNames((current) => ({ ...current, [sessionId]: '' }));
+    if (!savedMatch) {
+      try {
+        await onRememberExercise({ name: finalName, muscle: finalMuscle, ...(catalogId ? { catalogId } : {}) });
+      } catch (error) {
+        setLocalError(error instanceof Error ? `Esercizio aggiunto ma non salvato nell'archivio: ${error.message}` : 'Esercizio aggiunto ma non salvato nell’archivio personale.');
+      }
+    }
   }
 
   function updateExerciseSets(sessionId: string, exerciseId: string, value: string) {
@@ -431,7 +578,11 @@ export default function WorkoutPlanBuilder({
       sessions: previewPlan.sessions.map((session) => {
         if (session.id !== sessionId) return session;
         const exercises = session.exercises.filter((exercise) => exercise.id !== exerciseId);
-        return { ...session, exercises, explanation: buildSessionExplanation(session.name, exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && exercises.some((exercise) => exercise.muscle === previewPlan.focus)) };
+        return {
+          ...session,
+          exercises,
+          explanation: buildSessionExplanation(session.name, exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && exercises.some((exercise) => exercise.muscle === previewPlan.focus)),
+        };
       }),
     });
   }
@@ -548,26 +699,39 @@ export default function WorkoutPlanBuilder({
           {previewPlan.sessions.map((session) => (
             <section className="plan-session-card" key={session.id}>
               <div className="plan-session-heading"><h3>{session.name}</h3><span>{session.exercises.length} esercizi</span></div>
-              <details className="plan-day-explanation" open>
-                <summary>Perché questa giornata è costruita così?</summary>
+              <details className="plan-day-explanation">
+                <summary>Espandi per saperne di più · Perché questa giornata è costruita così?</summary>
                 <p>{session.explanation ?? buildSessionExplanation(session.name, session.exercises, previewPlan.focus, previewPlan.focus !== 'Equilibrato' && session.exercises.some((exercise) => exercise.muscle === previewPlan.focus))}</p>
               </details>
+              <div className="plan-personal-exercise-add">
+                <div><span className="form-index">LIBRERIA PERSONALE</span><p>Aggiungi un esercizio salvato o inseriscine uno nuovo per questa seduta.</p></div>
+                {personalExercises.length > 0 && <div className="plan-personal-suggestions">{personalExercises.filter((item) => item.muscle && (item.name.toLocaleLowerCase('it').includes((customExerciseNames[session.id] ?? '').trim().toLocaleLowerCase('it')))).slice(0, 6).map((item) => (
+                  <button type="button" key={personalIdentity(item)} onClick={() => void addPersonalExerciseToSession(session.id, item.name, item.muscle)}>{item.name} <small>{item.muscle}</small></button>
+                ))}</div>}
+                <div className="plan-personal-input-row">
+                  <input value={customExerciseNames[session.id] ?? ''} onChange={(event) => setCustomExerciseNames((current) => ({ ...current, [session.id]: event.target.value }))} placeholder="Es. Panca piana manubri" maxLength={70} list={`plan-personal-${session.id}`} />
+                  <datalist id={`plan-personal-${session.id}`}>{personalExercises.map((item) => <option key={personalIdentity(item)} value={item.name} />)}</datalist>
+                  <select value={customExerciseGroups[session.id] ?? 'Petto'} onChange={(event) => setCustomExerciseGroups((current) => ({ ...current, [session.id]: event.target.value as ExerciseGroup }))}>{EXERCISE_GROUPS.map((group) => <option key={group} value={group}>{group}</option>)}</select>
+                  <button type="button" className="secondary-button" disabled={!(customExerciseNames[session.id] ?? '').trim()} onClick={() => void addPersonalExerciseToSession(session.id, customExerciseNames[session.id] ?? '', customExerciseGroups[session.id] ?? 'Petto')}>+ AGGIUNGI</button>
+                </div>
+              </div>
               {session.exercises.length === 0 ? <p className="plan-empty-session">Nessun esercizio disponibile per questa sessione.</p> : session.exercises.map((exercise) => {
                 const alternatives = EXERCISE_CATALOG.filter((entry) => entry.group === exercise.muscle && !excludedExerciseIds.includes(entry.id) && !matchesUnavailableEquipment(entry, unavailableEquipment));
+                const isPersonal = !exercise.catalogId;
                 const evidence = getExerciseEvidence(exercise.catalogId, exercise.muscle);
                 const evidenceSources = getEvidenceSources(evidence.sourceIds);
                 return (
                   <div className="plan-exercise-row" key={exercise.id}>
                     <div className="plan-exercise-main">
                       <strong>{exercise.name}</strong>
-                      <small>{exercise.muscle} · {exercise.equipment}</small>
+                      <small>{exercise.muscle} · {exercise.equipment}{isPersonal ? ' · ESERCIZIO PERSONALE' : ''}</small>
                       <details className="plan-exercise-evidence">
-                        <summary>Perché è stato selezionato? · {evidence.label}</summary>
+                        <summary>{isPersonal ? 'Dettagli esercizio personale' : `Espandi per saperne di più · Perché è stato selezionato? · ${evidence.label}`}</summary>
                         <article className="plan-study-card">
-                          <span>CRITERIO DI SELEZIONE</span>
+                          <span>{isPersonal ? 'ESERCIZIO INSERITO DALL’UTENTE' : 'CRITERIO DI SELEZIONE'}</span>
                           <p>{exercise.why ?? evidence.rationale}</p>
                         </article>
-                        {evidenceSources.map((source) => (
+                        {!isPersonal && evidenceSources.map((source) => (
                           <article className="plan-study-card" key={source.id}>
                             <span>{source.kind} · {source.year}</span>
                             <strong>{source.title}</strong>
@@ -581,11 +745,14 @@ export default function WorkoutPlanBuilder({
                       </details>
                     </div>
                     <label className="plan-alternative-field"><span>ALTERNATIVA</span><select value={exercise.catalogId} onChange={(event) => updatePlanExercise(session.id, exercise.id, event.target.value)}>
+                      {!exercise.catalogId && <option value="">{exercise.name} · personale</option>}
+                      {personalExercises.filter((item) => item.muscle === exercise.muscle && personalIdentity(item) !== personalIdentity(exercise)).map((item) => <option key={personalIdentity(item)} value={`personal:${encodeURIComponent(item.name)}`}>{item.name} · personale</option>)}
                       {alternatives.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
                     </select></label>
                     <label className="plan-sets-field"><span>SERIE</span><input type="number" min="1" max="6" value={exercise.sets} onChange={(event) => updateExerciseSets(session.id, exercise.id, event.target.value)} /></label>
                     <span className="plan-rep-range">{exercise.repsMin}–{exercise.repsMax} {exercise.repUnit === 'sec' ? 'sec' : 'rip'}<small>Rec. {exercise.restSeconds}s</small></span>
                     <button type="button" className="plan-remove-exercise" onClick={() => removePlanExercise(session.id, exercise.id)} aria-label={`Rimuovi ${exercise.name}`}>×</button>
+                    <PlanExerciseProgress exercise={exercise} workouts={workouts} />
                   </div>
                 );
               })}

@@ -24,7 +24,14 @@ type TrainingExercise = {
   id: string;
   name: string;
   muscle: string;
+  catalogId?: string;
   sets: TrainingSet[];
+};
+
+type PersonalExercise = {
+  name: string;
+  muscle: string;
+  catalogId?: string;
 };
 
 type Workout = {
@@ -299,6 +306,44 @@ function getLeagueInfo(totalVolume: number) {
   };
 }
 
+function normalizeExerciseName(name: string) {
+  return name
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('it');
+}
+
+function getExerciseIdentity(exercise: { name: string; catalogId?: string }) {
+  if (exercise.catalogId) return `catalog:${exercise.catalogId}`;
+  const normalized = normalizeExerciseName(exercise.name);
+  const catalogEntry = EXERCISE_CATALOG.find((entry) =>
+    [entry.name, entry.nameEs, entry.nameFr].some((name) => normalizeExerciseName(name) === normalized),
+  );
+  return catalogEntry ? `catalog:${catalogEntry.id}` : `custom:${normalized}`;
+}
+
+function normalizePersonalExercises(value: unknown): PersonalExercise[] {
+  if (!Array.isArray(value)) return [];
+  const library = new Map<string, PersonalExercise>();
+  value.forEach((item) => {
+    if (!item || typeof item !== 'object') return;
+    const candidate = item as Partial<PersonalExercise>;
+    if (typeof candidate.name !== 'string' || typeof candidate.muscle !== 'string') return;
+    const name = candidate.name.trim();
+    if (!name) return;
+    const exercise: PersonalExercise = {
+      name,
+      muscle: candidate.muscle,
+      ...(typeof candidate.catalogId === 'string' ? { catalogId: candidate.catalogId } : {}),
+    };
+    const identity = getExerciseIdentity(exercise);
+    if (!library.has(identity)) library.set(identity, exercise);
+  });
+  return [...library.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+}
+
 function createId() {
   return crypto.randomUUID();
 }
@@ -440,6 +485,97 @@ function workoutVolume(workout: Workout) {
         0,
       ),
     0,
+  );
+}
+
+function estimateExercise1RM(sets: TrainingSet[]): number | null {
+  const valid = sets.filter((set) => set.weight !== null && set.reps !== null && set.weight > 0 && set.reps > 0 && set.reps <= 15);
+  if (!valid.length) return null;
+  return Math.max(...valid.map((set) => set.weight! * (1 + set.reps! / 30)));
+}
+
+function ExerciseProgressChart({
+  exerciseName,
+  catalogId,
+  workouts,
+  currentSets,
+  currentDate,
+  excludeWorkoutId,
+}: {
+  exerciseName: string;
+  catalogId?: string;
+  workouts: Workout[];
+  currentSets?: TrainingSet[];
+  currentDate?: string;
+  excludeWorkoutId?: string | null;
+}) {
+  const { t } = useTranslation();
+  const identity = getExerciseIdentity({ name: exerciseName, catalogId });
+  const history = workouts
+    .filter((workout) => workout.id !== excludeWorkoutId)
+    .map((workout) => {
+      const matching = workout.exercises.filter((exercise) => getExerciseIdentity(exercise) === identity);
+      if (!matching.length) return null;
+      const value = estimateExercise1RM(matching.flatMap((exercise) => exercise.sets));
+      return value === null ? null : { date: workout.date, value };
+    })
+    .filter((point): point is { date: string; value: number } => point !== null)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const currentValue = currentSets ? estimateExercise1RM(currentSets) : null;
+  const points = currentValue !== null && currentDate
+    ? [...history, { date: currentDate, value: currentValue }]
+    : history;
+  const hasTwoSessions = points.length >= 2;
+  const previous = hasTwoSessions ? points[points.length - 2].value : null;
+  const latest = hasTwoSessions ? points[points.length - 1].value : null;
+  const variation = previous && latest !== null ? ((latest - previous) / previous) * 100 : null;
+  const improving = variation !== null && variation > 2;
+  const declining = variation !== null && variation < -2;
+  const accent = improving ? '#A4FF4A' : declining ? '#ff7777' : '#a9b5b5';
+
+  let advice = 'Registra almeno due sessioni con peso e ripetizioni: il grafico mostrerà una tendenza reale, non una previsione.';
+  if (points.length === 1) advice = 'Primo dato registrato. Mantieni tecnica e range di ripetizioni costanti: dalla prossima sessione potremo confrontare la prestazione.';
+  else if (improving) advice = 'La prestazione stimata sta salendo. Mantieni lo stesso standard tecnico e aumenta il carico solo quando completi il limite alto delle ripetizioni.';
+  else if (declining) advice = 'La stima è scesa rispetto alla sessione precedente. Non forzare un aumento: controlla recupero, tecnica e prossimità al cedimento prima di cambiare carico.';
+  else if (hasTwoSessions) advice = 'Prestazione sostanzialmente stabile. Prova ad aggiungere una ripetizione a parità di carico; aumenta il peso quando raggiungi il limite alto del range.';
+
+  const min = points.length ? Math.min(...points.map((point) => point.value)) : 0;
+  const max = points.length ? Math.max(...points.map((point) => point.value)) : 0;
+  const range = max - min || 1;
+  const coords = points.map((point, index) => ({
+    ...point,
+    x: 18 + (index / Math.max(1, points.length - 1)) * 284,
+    y: 82 - ((point.value - min) / range) * 55,
+  }));
+  const polyline = coords.map((point) => `${point.x},${point.y}`).join(' ');
+
+  return (
+    <section className="exercise-progress-mini">
+      <div className="exercise-progress-heading">
+        <div><span>{t('ANDAMENTO PERSONALE')}</span><h4>{t('Progressi di questo esercizio')}</h4></div>
+        <strong style={{ color: accent }}>{variation === null ? '—' : `${variation > 0 ? '+' : ''}${formatNumber(variation)}%`}</strong>
+      </div>
+      {points.length >= 2 ? (
+        <svg className="exercise-progress-chart" viewBox="0 0 320 105" role="img" aria-label={t('Andamento della stima di forza')}>
+          <line x1="15" y1="91" x2="305" y2="91" stroke="currentColor" opacity=".15" />
+          <line x1="15" y1="27" x2="305" y2="27" stroke="currentColor" opacity=".08" />
+          <polyline points={polyline} fill="none" stroke={accent} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          {coords.map((point, index) => <circle key={`${point.date}-${index}`} cx={point.x} cy={point.y} r="4" fill={accent} stroke="#111719" strokeWidth="1.5" />)}
+        </svg>
+      ) : (
+        <div className="exercise-progress-empty">{t('Storico insufficiente: servono almeno due sessioni registrate.')}</div>
+      )}
+      {hasTwoSessions && (
+        <div className="exercise-progress-footer">
+          <div><span>{t('Sessione precedente')}</span><strong>{formatNumber(previous!)} kg</strong></div>
+          <div><span>{t('Ultima stima')}</span><strong>{formatNumber(latest!)} kg</strong></div>
+          <div><span>{t('Andamento')}</span><strong style={{ color: accent }}>{improving ? t('In miglioramento') : declining ? t('In diminuzione') : t('Stabile')}</strong></div>
+        </div>
+      )}
+      <p className="exercise-progress-advice"><strong>{t('Consiglio')}:</strong> {t(advice)}</p>
+      <small>{t('Stima 1RM tramite formula di Epley; è un indicatore comparativo, non un massimale misurato.')}</small>
+    </section>
   );
 }
 
@@ -762,6 +898,7 @@ function App() {
       initialUsername={String(session.user.user_metadata?.username ?? '')}
       initialPersona={session.user.user_metadata?.persona}
       initialTrainingPlan={session.user.user_metadata?.trainingPlan}
+      initialPersonalExercises={session.user.user_metadata?.personalExercises}
     />
   );
 }
@@ -771,11 +908,13 @@ function Dashboard({
   initialUsername,
   initialPersona,
   initialTrainingPlan,
+  initialPersonalExercises,
 }: {
   userId: string;
   initialUsername: string;
   initialPersona: unknown;
   initialTrainingPlan: unknown;
+  initialPersonalExercises: unknown;
 }) {
   const { i18n, t } = useTranslation();
   const [activePage, setActivePage] = useState('Panoramica');
@@ -789,11 +928,11 @@ function Dashboard({
 
   const [isCreating, setIsCreating] = useState(false);
   const [isCreatingPlan, setIsCreatingPlan] = useState(false);
-  const [trainingPlan, setTrainingPlan] = useState<WorkoutPlan | null>(() =>
-    normalizeWorkoutPlan(initialTrainingPlan),
-  );
+  const [trainingPlan, setTrainingPlan] = useState<WorkoutPlan | null>(() => normalizeWorkoutPlan(initialTrainingPlan));
   const [savingPlan, setSavingPlan] = useState(false);
   const [planMessage, setPlanMessage] = useState('');
+  const [personalExercises, setPersonalExercises] = useState<PersonalExercise[]>(() => normalizePersonalExercises(initialPersonalExercises));
+  const [sessionExerciseSearch, setSessionExerciseSearch] = useState('');
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftDate, setDraftDate] = useState(getToday());
@@ -1032,6 +1171,13 @@ function Dashboard({
     ? EXERCISE_GUIDES[language][selectedExercise.guide]
     : null;
 
+  const sessionCatalogResults = EXERCISE_CATALOG.filter((item) => {
+    const query = sessionExerciseSearch.trim().toLocaleLowerCase();
+    if (!query) return false;
+    return [item.name, item.nameEs, item.nameFr, item.group, item.equipment, ...item.primary, ...item.secondary]
+      .some((value) => value.toLocaleLowerCase().includes(query));
+  }).slice(0, 8);
+
   const totalSets = workouts.reduce(
     (total, workout) =>
       total +
@@ -1042,11 +1188,21 @@ function Dashboard({
     0,
   );
 
-  const uniqueExercises = new Set(
-    workouts.flatMap((workout) =>
-      workout.exercises.map((exercise) => exercise.name.trim().toLowerCase()),
-    ),
-  ).size;
+  const uniqueExercises = new Set(workouts.flatMap((workout) => workout.exercises.map((exercise) => getExerciseIdentity(exercise)))).size;
+
+  const personalExerciseLibrary = (() => {
+    const library = new Map<string, PersonalExercise>();
+    personalExercises.forEach((exercise) => library.set(getExerciseIdentity(exercise), exercise));
+    workouts.forEach((workout) => workout.exercises.forEach((exercise) => {
+      const key = getExerciseIdentity(exercise);
+      if (!library.has(key)) library.set(key, { name: exercise.name, muscle: exercise.muscle, ...(exercise.catalogId ? { catalogId: exercise.catalogId } : {}) });
+    }));
+    return [...library.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+  })();
+  const personalExercisesForPlan = personalExerciseLibrary.filter(
+    (exercise): exercise is PersonalExercise & { muscle: ExerciseGroup } =>
+      EXERCISE_GROUPS.includes(exercise.muscle as ExerciseGroup),
+  );
 
   const fourWeeksAgo = new Date();
   fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
@@ -1255,8 +1411,87 @@ function Dashboard({
     setDraftExercises([]);
     setExerciseName('');
     setExerciseMuscle('Petto');
+    setSessionExerciseSearch('');
     setMessage('');
     setIsCreating(true);
+  }
+
+  function startEditWorkout(workout: Workout) {
+    setEditingWorkoutId(workout.id);
+    setDraftName(workout.name);
+    setDraftDate(workout.date);
+
+    setDraftExercises(
+      workout.exercises.map((exercise) => ({
+        ...exercise,
+        sets: exercise.sets.map((set) => ({ ...set })),
+      })),
+    );
+
+    setExerciseName('');
+    setExerciseMuscle('Petto');
+    setSessionExerciseSearch('');
+    setMessage('');
+    setIsCreating(true);
+  }
+
+  function cancelWorkoutEditing() {
+    setIsCreating(false);
+    setEditingWorkoutId(null);
+    setMessage('');
+  }
+
+  async function rememberPersonalExercise(name: string, muscle: string, catalogId?: string) {
+    const candidate: PersonalExercise = { name: name.trim(), muscle, ...(catalogId ? { catalogId } : {}) };
+    const identity = getExerciseIdentity(candidate);
+    const currentLibrary = personalExerciseLibrary;
+    if (currentLibrary.some((item) => getExerciseIdentity(item) === identity)) return;
+    const updated = [...currentLibrary, candidate].sort((a, b) => a.name.localeCompare(b.name, 'it'));
+    setPersonalExercises(updated);
+    const { error } = await supabase.auth.updateUser({ data: { personalExercises: updated } });
+    if (error) {
+      setPersonalExercises(currentLibrary);
+      throw error;
+    }
+  }
+
+  function addExerciseToDraft(name: string, muscle: string, catalogId?: string) {
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const match = catalogId
+      ? EXERCISE_CATALOG.find((entry) => entry.id === catalogId)
+      : EXERCISE_CATALOG.find((entry) => [entry.name, entry.nameEs, entry.nameFr].some((candidate) => normalizeExerciseName(candidate) === normalizeExerciseName(cleanName)));
+    const stableCatalogId = match?.id;
+    const identity = getExerciseIdentity({ name: cleanName, catalogId: stableCatalogId });
+    if (draftExercises.some((exercise) => getExerciseIdentity(exercise) === identity)) {
+      setMessage('Questo esercizio è già presente nella sessione.');
+      return;
+    }
+    const resolvedMuscle = match?.group ?? muscle;
+    setDraftExercises((current) => [...current, {
+      id: createId(), name: cleanName, muscle: resolvedMuscle,
+      ...(stableCatalogId ? { catalogId: stableCatalogId } : {}),
+      sets: [{ id: createId(), weight: null, reps: 8 }],
+    }]);
+    void rememberPersonalExercise(cleanName, resolvedMuscle, stableCatalogId).catch((error) => {
+      console.error('Errore salvataggio libreria esercizi:', error);
+      setMessage('Esercizio aggiunto, ma non salvato online. Controlla la connessione e riprova.');
+    });
+    setExerciseName('');
+    setSessionExerciseSearch('');
+    setMessage('');
+  }
+
+  function addExercise() {
+    if (!exerciseName.trim()) {
+      setMessage('Inserisci il nome dell’esercizio prima di aggiungerlo.');
+      return;
+    }
+    addExerciseToDraft(exerciseName, exerciseMuscle);
+  }
+
+  async function savePersonalExercise(exercise: PersonalExercise) {
+    await rememberPersonalExercise(exercise.name, exercise.muscle, exercise.catalogId);
   }
 
   function startPlanBuilder() {
@@ -1274,72 +1509,19 @@ function Dashboard({
   async function saveTrainingPlan(plan: WorkoutPlan) {
     setSavingPlan(true);
     setPlanMessage('');
-
     try {
-      const { error } = await supabase.auth.updateUser({
-        data: { trainingPlan: plan },
-      });
+      const { error } = await supabase.auth.updateUser({ data: { trainingPlan: plan } });
       if (error) throw error;
-
       setTrainingPlan(plan);
       setIsCreatingPlan(false);
       setPlanMessage('Scheda settimanale salvata nel tuo account.');
     } catch (error) {
-      console.error('Errore salvataggio scheda settimanale:', error);
-      const detail = error instanceof Error
-        ? error.message
-        : 'Impossibile salvare la scheda settimanale.';
+      const detail = error instanceof Error ? error.message : 'Impossibile salvare la scheda.';
       setPlanMessage(detail);
       throw new Error(detail);
     } finally {
       setSavingPlan(false);
     }
-  }
-
-  function startEditWorkout(workout: Workout) {
-    setEditingWorkoutId(workout.id);
-    setDraftName(workout.name);
-    setDraftDate(workout.date);
-
-    setDraftExercises(
-      workout.exercises.map((exercise) => ({
-        ...exercise,
-        sets: exercise.sets.map((set) => ({ ...set })),
-      })),
-    );
-
-    setExerciseName('');
-    setExerciseMuscle('Petto');
-    setMessage('');
-    setIsCreating(true);
-  }
-
-  function cancelWorkoutEditing() {
-    setIsCreating(false);
-    setEditingWorkoutId(null);
-    setMessage('');
-  }
-
-  function addExercise() {
-    const name = exerciseName.trim();
-
-    if (!name) {
-      setMessage('Inserisci il nome dell’esercizio prima di aggiungerlo.');
-      return;
-    }
-
-    setDraftExercises((current) => [
-      ...current,
-      {
-        id: createId(),
-        name,
-        muscle: exerciseMuscle,
-        sets: [{ id: createId(), weight: null, reps: 8 }],
-      },
-    ]);
-
-    setExerciseName('');
-    setMessage('');
   }
 
   function addSet(exerciseId: string) {
@@ -1903,19 +2085,10 @@ function Dashboard({
 
               {!isCreating && !isCreatingPlan && (
                 <div className="workout-heading-actions">
-                  <button
-                    className="secondary-button"
-                    onClick={startPlanBuilder}
-                    type="button"
-                  >
+                  <button type="button" className="secondary-button" onClick={startPlanBuilder}>
                     {trainingPlan ? 'MODIFICA SCHEDA' : 'GENERA SCHEDA'}
                   </button>
-                  <button
-                    className="primary-button"
-                    onClick={startNewWorkout}
-                    disabled={loadingWorkouts}
-                    type="button"
-                  >
+                  <button type="button" className="primary-button" onClick={startNewWorkout} disabled={loadingWorkouts}>
                     <span>+</span>{' '}{t("NUOVA SESSIONE")}
                   </button>
                 </div>
@@ -1923,16 +2096,12 @@ function Dashboard({
             </div>
 
             {message && <div className="notice">{t(message)}</div>}
-            {!isCreatingPlan && planMessage && <div className="notice">{t(planMessage)}</div>}
+            {planMessage && !isCreatingPlan && <div className="notice">{t(planMessage)}</div>}
 
             {trainingPlan && !isCreating && !isCreatingPlan && (
               <section className="active-plan-card">
-                <div>
-                  <span className="form-index">PROGRAMMA ATTIVO</span>
-                  <h2>{trainingPlan.frequency} giorni / settimana</h2>
-                  <p>{goalLabels[trainingPlan.goal]} · Focus: {trainingPlan.focus === 'Equilibrato' ? 'distribuzione equilibrata' : trainingPlan.focus} · {trainingPlan.sessions.length} sessioni programmate</p>
-                </div>
-                <button type="button" className="secondary-button" onClick={startPlanBuilder}>MODIFICA PROGRAMMA</button>
+                <div><span className="form-index">PROGRAMMA ATTIVO</span><h2>{trainingPlan.frequency} giorni / settimana</h2><p>{goalLabels[trainingPlan.goal]} · Focus: {trainingPlan.focus === 'Equilibrato' ? 'equilibrato' : trainingPlan.focus}</p></div>
+                <button type="button" className="secondary-button" onClick={startPlanBuilder}>MODIFICA SCHEDA</button>
               </section>
             )}
 
@@ -1944,12 +2113,12 @@ function Dashboard({
               <WorkoutPlanBuilder
                 goal={persona.goal}
                 initialPlan={trainingPlan}
+                personalExercises={personalExercisesForPlan}
+                workouts={workouts}
+                onRememberExercise={savePersonalExercise}
                 onSave={saveTrainingPlan}
                 onCancel={cancelPlanBuilder}
-                onGoToPersona={() => {
-                  setIsCreatingPlan(false);
-                  setActivePage('Persona');
-                }}
+                onGoToPersona={() => { setIsCreatingPlan(false); setActivePage('Persona'); }}
                 saving={savingPlan}
                 saveError={planMessage}
               />
@@ -2009,6 +2178,18 @@ function Dashboard({
                   <span className="exercise-count">
                     {draftExercises.length}{' '}{t("ESERCIZI")}</span>
                 </div>
+
+                {personalExerciseLibrary.length > 0 && (
+                  <section className="personal-exercise-suggestions">
+                    <span className="form-index">I TUOI ESERCIZI SALVATI</span>
+                    <div className="personal-exercise-chip-list">
+                      {personalExerciseLibrary.slice(0, 12).map((exercise) => {
+                        const added = draftExercises.some((item) => getExerciseIdentity(item) === getExerciseIdentity(exercise));
+                        return <button type="button" key={getExerciseIdentity(exercise)} disabled={added} onClick={() => addExerciseToDraft(exercise.name, exercise.muscle, exercise.catalogId)}>{exercise.name}{added ? ' · AGGIUNTO' : ' +'}</button>;
+                      })}
+                    </div>
+                  </section>
+                )}
 
                 {draftExercises.length === 0 ? (
                   <div className="form-empty-state">
@@ -2110,6 +2291,14 @@ function Dashboard({
                           className="add-set-button"
                           onClick={() => addSet(exercise.id)}
                         >{t("+ AGGIUNGI SERIE")}</button>
+                        <ExerciseProgressChart
+                          exerciseName={exercise.name}
+                          catalogId={exercise.catalogId}
+                          workouts={workouts}
+                          currentSets={exercise.sets}
+                          currentDate={draftDate}
+                          excludeWorkoutId={editingWorkoutId}
+                        />
                       </div>
                     ))}
                   </div>
@@ -2129,7 +2318,8 @@ function Dashboard({
                     <span>{t("NOME ESERCIZIO")}</span>
                     <input
                       value={exerciseName}
-                      onChange={(event) => setExerciseName(event.target.value)}
+                      onChange={(event) => { setExerciseName(event.target.value); setSessionExerciseSearch(event.target.value); }}
+                      list="overgear-personal-exercise-names"
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
                           event.preventDefault();
@@ -2139,6 +2329,16 @@ function Dashboard({
                       placeholder={t('Es. Panca piana bilanciere')}
                       maxLength={70}
                     />
+                    <datalist id="overgear-personal-exercise-names">
+                      {personalExerciseLibrary.map((exercise) => <option key={getExerciseIdentity(exercise)} value={exercise.name} />)}
+                    </datalist>
+                    {sessionExerciseSearch.trim() && sessionCatalogResults.length > 0 && (
+                      <div className="personal-exercise-autocomplete">
+                        {sessionCatalogResults.slice(0, 5).map((entry) => (
+                          <button type="button" key={entry.id} onClick={() => addExerciseToDraft(language === 'es' ? entry.nameEs : language === 'fr' ? entry.nameFr : entry.name, entry.group, entry.id)}>{language === 'es' ? entry.nameEs : language === 'fr' ? entry.nameFr : entry.name}</button>
+                        ))}
+                      </div>
+                    )}
                   </label>
 
                   <label className="field muscle-field">
