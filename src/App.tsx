@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from './i18n';
 import ExerciseMuscleMap from './components/ExerciseMuscleMap';
+import WorkoutPlanBuilder, { normalizeWorkoutPlan, type WorkoutPlan } from './components/WorkoutPlanBuilder';
 import {
   EXERCISE_CATALOG,
   EXERCISE_GROUPS,
@@ -760,6 +761,7 @@ function App() {
       userId={session.user.id}
       initialUsername={String(session.user.user_metadata?.username ?? '')}
       initialPersona={session.user.user_metadata?.persona}
+      initialTrainingPlan={session.user.user_metadata?.trainingPlan}
     />
   );
 }
@@ -768,10 +770,12 @@ function Dashboard({
   userId,
   initialUsername,
   initialPersona,
+  initialTrainingPlan,
 }: {
   userId: string;
   initialUsername: string;
   initialPersona: unknown;
+  initialTrainingPlan: unknown;
 }) {
   const { i18n, t } = useTranslation();
   const [activePage, setActivePage] = useState('Panoramica');
@@ -784,6 +788,12 @@ function Dashboard({
   const [cloudError, setCloudError] = useState('');
 
   const [isCreating, setIsCreating] = useState(false);
+  const [isCreatingPlan, setIsCreatingPlan] = useState(false);
+  const [trainingPlan, setTrainingPlan] = useState<WorkoutPlan | null>(() =>
+    normalizeWorkoutPlan(initialTrainingPlan),
+  );
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [planMessage, setPlanMessage] = useState('');
   const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [draftDate, setDraftDate] = useState(getToday());
@@ -1247,6 +1257,43 @@ function Dashboard({
     setExerciseMuscle('Petto');
     setMessage('');
     setIsCreating(true);
+  }
+
+  function startPlanBuilder() {
+    setIsCreating(false);
+    setEditingWorkoutId(null);
+    setIsCreatingPlan(true);
+    setPlanMessage('');
+    setMessage('');
+  }
+
+  function cancelPlanBuilder() {
+    setIsCreatingPlan(false);
+  }
+
+  async function saveTrainingPlan(plan: WorkoutPlan) {
+    setSavingPlan(true);
+    setPlanMessage('');
+
+    try {
+      const { error } = await supabase.auth.updateUser({
+        data: { trainingPlan: plan },
+      });
+      if (error) throw error;
+
+      setTrainingPlan(plan);
+      setIsCreatingPlan(false);
+      setPlanMessage('Scheda settimanale salvata nel tuo account.');
+    } catch (error) {
+      console.error('Errore salvataggio scheda settimanale:', error);
+      const detail = error instanceof Error
+        ? error.message
+        : 'Impossibile salvare la scheda settimanale.';
+      setPlanMessage(detail);
+      throw new Error(detail);
+    } finally {
+      setSavingPlan(false);
+    }
   }
 
   function startEditWorkout(workout: Workout) {
@@ -1854,22 +1901,58 @@ function Dashboard({
                 <p>{t("Registra ogni sessione. Misura ogni progresso.")}</p>
               </div>
 
-              {!isCreating && (
-                <button
-                  className="primary-button"
-                  onClick={startNewWorkout}
-                  disabled={loadingWorkouts}
-                >
-                  <span>+</span>{' '}{t("NUOVA SESSIONE")}</button>
+              {!isCreating && !isCreatingPlan && (
+                <div className="workout-heading-actions">
+                  <button
+                    className="secondary-button"
+                    onClick={startPlanBuilder}
+                    type="button"
+                  >
+                    {trainingPlan ? 'MODIFICA SCHEDA' : 'GENERA SCHEDA'}
+                  </button>
+                  <button
+                    className="primary-button"
+                    onClick={startNewWorkout}
+                    disabled={loadingWorkouts}
+                    type="button"
+                  >
+                    <span>+</span>{' '}{t("NUOVA SESSIONE")}
+                  </button>
+                </div>
               )}
             </div>
 
             {message && <div className="notice">{t(message)}</div>}
+            {!isCreatingPlan && planMessage && <div className="notice">{t(planMessage)}</div>}
+
+            {trainingPlan && !isCreating && !isCreatingPlan && (
+              <section className="active-plan-card">
+                <div>
+                  <span className="form-index">PROGRAMMA ATTIVO</span>
+                  <h2>{trainingPlan.frequency} giorni / settimana</h2>
+                  <p>{goalLabels[trainingPlan.goal]} · Focus: {trainingPlan.focus === 'Equilibrato' ? 'distribuzione equilibrata' : trainingPlan.focus} · {trainingPlan.sessions.length} sessioni programmate</p>
+                </div>
+                <button type="button" className="secondary-button" onClick={startPlanBuilder}>MODIFICA PROGRAMMA</button>
+              </section>
+            )}
 
             {loadingWorkouts ? (
               <div className="history-empty">
                 <p>{t("Caricamento degli allenamenti dal cloud...")}</p>
               </div>
+            ) : isCreatingPlan ? (
+              <WorkoutPlanBuilder
+                goal={persona.goal}
+                initialPlan={trainingPlan}
+                onSave={saveTrainingPlan}
+                onCancel={cancelPlanBuilder}
+                onGoToPersona={() => {
+                  setIsCreatingPlan(false);
+                  setActivePage('Persona');
+                }}
+                saving={savingPlan}
+                saveError={planMessage}
+              />
             ) : isCreating ? (
               <form className="workout-form" onSubmit={saveWorkout}>
                 <div className="form-section-heading">
