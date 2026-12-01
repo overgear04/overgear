@@ -4343,3 +4343,117 @@ button:disabled {
 
 .plan-progress-values { display:flex; justify-content:space-between; gap:10px; color:#89928f; font-size:9px; }
 .plan-progress-values strong { color:#e4ebe5; }
+
+
+
+/* ==========================================
+   OVERGEAR MOBILE VIEWPORT FIX
+   iPhone · iOS · Responsive viewport
+========================================== */
+
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  touch-action: pan-x pan-y;
+}
+
+body {
+  min-width: 0;
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Adattamento specifico dispositivi mobili */
+@media (max-width: 700px) {
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-width: 0;
+  }
+
+  body,
+  #root {
+    min-height: 100svh;
+    min-height: 100dvh;
+  }
+
+  .app-shell {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100vh;
+    min-height: 100svh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  .sidebar {
+    width: 100%;
+    flex: 0 0 auto;
+    padding-top: calc(17px + env(safe-area-inset-top, 0px));
+    padding-left: calc(18px + env(safe-area-inset-left, 0px));
+    padding-right: calc(18px + env(safe-area-inset-right, 0px));
+  }
+
+  .main-content {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .topbar {
+    padding-left: calc(12px + env(safe-area-inset-left, 0px));
+    padding-right: calc(12px + env(safe-area-inset-right, 0px));
+  }
+
+  .dashboard,
+  .workout-page {
+    width: 100%;
+    max-width: 100%;
+    padding-left: calc(15px + env(safe-area-inset-left, 0px));
+    padding-right: calc(15px + env(safe-area-inset-right, 0px));
+  }
+
+  .notice,
+  .footer {
+    margin-left: calc(15px + env(safe-area-inset-left, 0px));
+    margin-right: calc(15px + env(safe-area-inset-right, 0px));
+  }
+
+  .footer {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Evita lo zoom automatico di Safari sui campi input */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  /* Schermata di autenticazione */
+  .auth-screen {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100svh;
+    min-height: 100dvh;
+    box-sizing: border-box;
+    padding-top: max(24px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  }
+}
+
